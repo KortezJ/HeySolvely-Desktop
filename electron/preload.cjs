@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('app', {
   relaunch: () => ipcRenderer.invoke('app:relaunch'),
 
   auth: {
+    configure: (config) => ipcRenderer.invoke('auth:configure', config),
     openWeb: (options) => ipcRenderer.invoke('auth:open-web', options),
     getSession: () => ipcRenderer.invoke('auth:get-session'),
     syncSession: (session) => ipcRenderer.invoke('auth:sync-session', session),
@@ -22,6 +23,11 @@ contextBridge.exposeInMainWorld('app', {
       const handler = (_event, handoff) => callback(handoff);
       ipcRenderer.on('auth:deep-link', handler);
       return () => ipcRenderer.off('auth:deep-link', handler);
+    },
+    onDeepLinkError: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on('auth:deep-link-error', handler);
+      return () => ipcRenderer.off('auth:deep-link-error', handler);
     },
     onSessionUpdated: (callback) => {
       const handler = (_event, session) => callback(session);

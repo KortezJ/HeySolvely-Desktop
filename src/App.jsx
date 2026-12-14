@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Dashboard from './components/Dashboard.jsx';
 import Auth from './components/Auth.jsx';
-import { supabase } from './lib/supabase.js';
+import { supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
 
 export default function App() {
   const [starting, setStarting] = useState(false);
@@ -16,6 +16,8 @@ export default function App() {
       setAuthReady(true);
       return () => { mounted = false; };
     }
+
+    void window.app?.auth?.configure?.({ url: supabaseUrl, publishableKey: supabasePublishableKey });
 
     const syncSession = async (nextSession) => {
       if (!mounted) return;
@@ -70,6 +72,9 @@ export default function App() {
         await syncSession(data.session);
       })();
     });
+    const removeDeepLinkErrorListener = window.app?.auth?.onDeepLinkError?.(() => {
+      if (mounted) setAuthHandoff('error');
+    });
 
     const removeSessionListener = window.app?.auth?.onSessionUpdated?.((nextSession) => {
       void syncSession(nextSession);
@@ -84,6 +89,7 @@ export default function App() {
       mounted = false;
       authSubscription.subscription.unsubscribe();
       removeDeepLinkListener?.();
+      removeDeepLinkErrorListener?.();
       removeSessionListener?.();
       removeSignedOutListener?.();
     };

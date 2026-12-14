@@ -38,7 +38,7 @@ import {
   type LectureAudioSource,
   type TranscriptionLanguage,
 } from './lib/deepgram';
-import { supabase } from './lib/supabase';
+import { supabase, supabasePublishableKey } from './lib/supabase';
 import SettingsModal from './components/SettingsModal';
 import OverlaySelect from './components/OverlaySelect';
 import {
@@ -933,21 +933,26 @@ const Overlay: React.FC = () => {
 
       if (session?.user) {
         setUserId(session.user.id);
-        const { data: prof } = await supabase
+        const [{ data: prof }, passResponse] = await Promise.all([
+          supabase
           .from('profiles')
-          .select('plan, subscription_status, free_ai_uses')
+          .select('free_ai_uses')
           .eq('id', session.user.id)
-          .maybeSingle();
+          .maybeSingle(),
+          fetch(`${(import.meta.env.VITE_APP_BASE_URL || 'https://www.heysolvely.com').replace(/\/$/, '')}/api/pass-status`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            cache: 'no-store',
+          }),
+        ]);
         if (requestId !== subscriptionRequestRef.current) return;
 
-        const plan = (prof?.plan || 'free').toLowerCase();
-        const status = (prof?.subscription_status || '').toLowerCase();
-        // Restricted to Pro only per user request
-        const active = plan === 'pro' && status === 'active';
+        const passBody = passResponse.ok ? await passResponse.json().catch(() => null) : null;
+        if (requestId !== subscriptionRequestRef.current) return;
+        const pass = passBody?.pass;
+        const active = pass?.tier === 'pro' && pass?.status === 'active';
 
-        setUserPlan(plan);
+        setUserPlan(active ? String(pass.plan || 'pro').toLowerCase() : 'free');
         setIsSubscribed(active);
-        // Use Supabase counter (tamper-proof vs localStorage)
         setFreeChatCount(prof?.free_ai_uses ?? 0);
       } else {
         setUserId(null);
@@ -958,6 +963,8 @@ const Overlay: React.FC = () => {
     } catch (err) {
       if (requestId === subscriptionRequestRef.current) {
         console.error('Error fetching subscription in overlay:', err);
+        setUserPlan('free');
+        setIsSubscribed(false);
       }
     } finally {
       if (requestId === subscriptionRequestRef.current) setIsCheckingSub(false);
@@ -1347,14 +1354,16 @@ const Overlay: React.FC = () => {
 
   const createDeepgramService = useCallback((language: TranscriptionLanguage) => {
     activeTranscriptionLanguage.current = language;
-    const apiKey = import.meta.env.EXPO_PUBLIC_DEEPGRAM_API_KEY;
-    if (!apiKey) {
-      console.warn('EXPO_PUBLIC_DEEPGRAM_API_KEY not found in environment');
-      return null;
-    }
-
     deepgramRef.current?.stop();
-    const service = new DeepgramService(apiKey, handleDeepgramTranscript, handleDeepgramError, language);
+    const service = new DeepgramService(async () => {
+      const functions = (supabase as any).functions;
+      if (!functions?.invoke) throw new Error('Audio transcription is not configured for this account.');
+      const { data, error } = await functions.invoke('deepgram-token', { body: {} });
+      if (error || typeof data?.accessToken !== 'string') {
+        throw new Error('Audio transcription is temporarily unavailable. Please try again later.');
+      }
+      return data.accessToken;
+    }, handleDeepgramTranscript, handleDeepgramError, language);
     deepgramRef.current = service;
     return service;
   }, [handleDeepgramError, handleDeepgramTranscript]);
@@ -1857,7 +1866,14 @@ const Overlay: React.FC = () => {
         responseStyle,
         customInstructions,
         requestId,
-      }) as { ok: boolean; answer?: string; message?: string; requestId?: string } | undefined;
+        publishableKey: supabasePublishableKey,
+      }) as {
+        ok: boolean;
+        answer?: string;
+        message?: string;
+        requestId?: string;
+        usage?: { freeUsesRemaining?: number | null; successfulScan?: boolean; usefulAnswer?: boolean };
+      } | undefined;
 
       if (autoScan && !result?.ok) {
         setIsAutoScanEnabled(false);
@@ -1881,9 +1897,6 @@ const Overlay: React.FC = () => {
       }
 
       const response = result?.ok ? (result.answer ?? streamingResponseRef.current) : '';
-      const storedImage = imageBase64
-        ? (imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64)
-        : null;
       const trimmedResponse = response.trim();
       const isNoQuestionDetected =
         /^NO_NEW_QUESTION\b/i.test(trimmedResponse) ||
@@ -1901,31 +1914,24 @@ const Overlay: React.FC = () => {
       const fallbackMsg = result?.message
         || (hasPremium
           ? '❌ No response from HeySolvely. Please try again or check your connection.'
-          : '❌ Daily limit reached (5/5). Upgrade to Pro for unlimited responses!');
+          : '❌ Free assistant limit reached (5/5 total). Upgrade to Pro for higher usage limits.');
 
       if (!isNoNewQuestion) {
         const finalAiText = isNoQuestionDetected ? 'No question detected on screen.' : (response || fallbackMsg);
-        setMessages(prev => [...prev, { sender: 'ai', text: finalAiText, image: storedImage }]);
+        setMessages(prev => [...prev, { sender: 'ai', text: finalAiText, image: null }]);
       }
 
-      // Increment counter in Supabase (server-side, tamper-proof)
-      if (!hasPremium && !isNoQuestionDetected) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (session?.user) {
-            const { data } = await supabase.rpc('increment_free_ai_uses', { user_id: session.user.id });
-            if (typeof data === 'number') setFreeChatCount(data);
-          }
-        } catch (countErr) {
-          // Fallback: increment local state only
-          setFreeChatCount(prev => prev + 1);
-        }
-        if (autoScan && freeChatCount >= 4) {
-          setIsAutoScanEnabled(false);
-        }
+      if (typeof result?.usage?.freeUsesRemaining === 'number') {
+        setFreeChatCount(Math.max(0, 5 - result.usage.freeUsesRemaining));
+        if (autoScan && result.usage.freeUsesRemaining <= 0) setIsAutoScanEnabled(false);
       }
 
-      return { ok: Boolean(result?.ok), noNewQuestion: isNoNewQuestion };
+      return {
+        ok: Boolean(result?.ok),
+        noNewQuestion: isNoNewQuestion,
+        successfulScan: Boolean(result?.usage?.successfulScan),
+        usefulAnswer: Boolean(result?.usage?.usefulAnswer),
+      };
 
     } catch (err: any) {
       console.error("❌ [AI] Error:", err);
@@ -2890,7 +2896,7 @@ const Overlay: React.FC = () => {
                 <div style={styles.paywallOverlay}>
                   <h2 style={styles.paywallTitle}>Upgrade to Pro</h2>
                   <p style={styles.paywallText}>
-                    Free daily limit reached. Unlock unlimited, powerful AI with Pro.
+                    Your free assistant limit has been reached. Upgrade to Pro for higher usage limits.
                   </p>
                   <button
                     style={getPaywallButtonStyles()}
@@ -3376,7 +3382,7 @@ const Overlay: React.FC = () => {
                   <p style={styles.paywallText}>
                     {paywallType === 'lecture'
                       ? "Live Lecture transcribing and real-time AI summaries require Pro. Unlock unlimited with Pro."
-                      : "Free daily limit reached. Unlock unlimited, powerful AI with Pro."}
+                      : "Your free assistant limit has been reached. Upgrade to Pro for higher usage limits."}
                   </p>
                   <button
                     style={getPaywallButtonStyles()}

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildOverlayPrompt, isOverlayResponseStyle, MAX_CUSTOM_INSTRUCTIONS_CHARS } from './overlayPrompts.js';
+import { createDesktopAuthPkcePair, parseDesktopAuthCode } from './authHandoff.js';
 import { generateOverlayAnswer } from './geminiOverlay.js';
 import { AssistantSessionManager } from './sessionManager.js';
 import { ActiveRequestRegistry } from './aiRequestRegistry.js';
@@ -117,13 +118,12 @@ const LOCAL_AUTH_WEB_HOSTS = new Set([
 const AUTH_BYPASS_ENABLED = process.env.ELECTRON_AUTH_BYPASS === '1' && !app.isPackaged;
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
-const OVERLAY_MODEL = process.env.GEMINI_OVERLAY_MODEL || 'gemini-3.5-flash-lite';
 const OVERLAY_MIN_REQUEST_GAP_MS = 750;
 const OVERLAY_MAX_REQUESTS_PER_MINUTE = 120;
 const AUTO_SCAN_MIN_REQUEST_GAP_MS = 5_000;
 const AUTO_SCAN_MAX_REQUESTS_PER_HOUR = 60;
 const MAX_ASSISTANT_TEXT_CHARS = 250_000;
-const MAX_ASSISTANT_IMAGE_CHARS = 20_000_000;
+const MAX_ASSISTANT_IMAGE_CHARS = 12_000_000;
 
 const overlayRequestState = new Map();
 
@@ -187,6 +187,11 @@ let overlayWindow = null;
 let desktopAuthSession = null;
 /** @type {ReturnType<typeof normalizeDesktopAuthSession> | null} */
 let pendingDesktopAuthSession = null;
+let pendingDesktopAuthCode = null;
+let pendingDesktopAuthVerifier = null;
+let pendingDesktopAuthChallenge = null;
+let desktopSupabaseConfig = null;
+let desktopAuthExchangeInFlight = false;
 let restarting = false;
 let relaunching = false;
 let allowOverlayHardClose = false;
@@ -509,34 +514,64 @@ function normalizeDesktopAuthSession(rawSession) {
   };
 }
 
-function parseDesktopAuthUrl(rawUrl) {
-  if (!isDesktopAuthUrl(rawUrl)) return null;
-
+function normalizeSupabaseConfig(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== 'object') return null;
   try {
-    const url = new URL(rawUrl);
-    if (url.hostname !== 'auth') return null;
-
-    // Supabase/browser redirects commonly place tokens in the URL fragment,
-    // while older handoff links may use query parameters. Accept both so the
-    // protocol bridge remains compatible with either callback shape.
-    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
-    const getParam = (name) => url.searchParams.get(name) || hashParams.get(name);
-
-    const handoff = normalizeDesktopAuthSession({
-      access_token: getParam('access_token'),
-      refresh_token: getParam('refresh_token'),
-      token_type: getParam('token_type') || 'bearer',
-      expires_in: getParam('expires_in'),
-      expires_at: getParam('expires_at'),
-      user: {
-        id: getParam('user_id') || undefined,
-        email: getParam('email') || undefined,
-      },
-    });
-
-    return handoff;
+    const url = new URL(String(rawConfig.url || ''));
+    const publishableKey = String(rawConfig.publishableKey || '').trim();
+    const allowedHost = url.hostname.endsWith('.supabase.co')
+      || ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (!['https:', 'http:'].includes(url.protocol) || !allowedHost || publishableKey.length < 20) return null;
+    if (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) return null;
+    return { url: url.origin, publishableKey };
   } catch {
     return null;
+  }
+}
+
+async function exchangePendingDesktopAuthCode() {
+  if (desktopAuthExchangeInFlight || !pendingDesktopAuthCode || !pendingDesktopAuthVerifier || !desktopSupabaseConfig) return false;
+  desktopAuthExchangeInFlight = true;
+  const code = pendingDesktopAuthCode;
+  const verifier = pendingDesktopAuthVerifier;
+  try {
+    const response = await net.fetch(`${desktopSupabaseConfig.url}/functions/v1/desktop-auth-handoff`, {
+      method: 'POST',
+      headers: {
+        apikey: desktopSupabaseConfig.publishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'exchange', code, verifier }),
+    });
+    const payload = await response.json().catch(() => null);
+    const nextSession = response.ok ? normalizeDesktopAuthSession(payload?.session) : null;
+    if (!nextSession) {
+      pendingDesktopAuthCode = null;
+      pendingDesktopAuthVerifier = null;
+      pendingDesktopAuthChallenge = null;
+      console.warn('[auth] Secure desktop sign-in could not be completed.', response.status || 'invalid_handoff');
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('auth:deep-link-error');
+      return false;
+    }
+
+    pendingDesktopAuthCode = null;
+    pendingDesktopAuthVerifier = null;
+    pendingDesktopAuthChallenge = null;
+    desktopAuthSession = nextSession;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+      mainWindow.webContents.send('auth:deep-link', nextSession);
+    } else {
+      pendingDesktopAuthSession = nextSession;
+    }
+    sendSessionToOverlay();
+    if (app.isReady()) showMainWindow();
+    return true;
+  } catch (error) {
+    console.warn('[auth] Secure desktop sign-in request failed.', error?.name || 'network_error');
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('auth:deep-link-error');
+    return false;
+  } finally {
+    desktopAuthExchangeInFlight = false;
   }
 }
 
@@ -550,19 +585,14 @@ function sendSessionToOverlay() {
 }
 
 function handleDesktopAuthDeepLink(rawUrl) {
-  const nextSession = parseDesktopAuthUrl(rawUrl);
-  if (!nextSession) {
+  const handoffCode = parseDesktopAuthCode(rawUrl);
+  if (!handoffCode) {
     console.warn('[auth] Ignored an invalid desktop auth link.');
     return false;
   }
 
-  desktopAuthSession = nextSession;
-  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
-    mainWindow.webContents.send('auth:deep-link', nextSession);
-  } else {
-    pendingDesktopAuthSession = nextSession;
-  }
-  sendSessionToOverlay();
+  pendingDesktopAuthCode = handoffCode;
+  void exchangePendingDesktopAuthCode();
   if (app.isReady()) showMainWindow();
   return true;
 }
@@ -585,7 +615,7 @@ function normalizeAuthProvider(provider) {
   return provider === 'apple' ? 'apple' : 'google';
 }
 
-function buildAuthWebUrl(view = 'sign-in', provider = 'google') {
+function buildAuthWebUrl(view = 'sign-in', provider = 'google', codeChallenge = '') {
   const configuredEnvValue = String(process.env.VITE_AUTH_WEB_URL || '').trim();
   const configuredValue = configuredEnvValue || DEFAULT_AUTH_WEB_URL;
   const isLocalConfiguredUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(configuredValue);
@@ -614,6 +644,8 @@ function buildAuthWebUrl(view = 'sign-in', provider = 'google') {
   url.searchParams.set('product', 'heysolvely');
   url.searchParams.set('protocol', url.protocol === 'http:' ? 'heysolvely-dev' : 'heysolvely');
   url.searchParams.set('provider', normalizeAuthProvider(provider));
+  if (codeChallenge) url.searchParams.set('code_challenge', codeChallenge);
+  else url.searchParams.delete('code_challenge');
   if (view === 'sign-up') url.searchParams.set('view', 'sign-up');
   else url.searchParams.delete('view');
   return url.toString();
@@ -1137,9 +1169,20 @@ function endOverlaySession() {
 }
 
 function registerAuthIpc() {
+  ipcMain.handle('auth:configure', (event, rawConfig) => {
+    if (mainWindow && BrowserWindow.fromWebContents(event.sender) !== mainWindow) return false;
+    desktopSupabaseConfig = normalizeSupabaseConfig(rawConfig);
+    if (!desktopSupabaseConfig) return false;
+    void exchangePendingDesktopAuthCode();
+    return true;
+  });
+
   ipcMain.handle('auth:open-web', async (_event, options = {}) => {
     const view = options?.view === 'sign-up' ? 'sign-up' : 'sign-in';
-    const url = buildAuthWebUrl(view, options?.provider);
+    const pkce = createDesktopAuthPkcePair();
+    pendingDesktopAuthVerifier = pkce.verifier;
+    pendingDesktopAuthChallenge = pkce.challenge;
+    const url = buildAuthWebUrl(view, options?.provider, pendingDesktopAuthChallenge);
     await shell.openExternal(url);
     return { ok: true };
   });
@@ -1478,6 +1521,12 @@ function registerOverlayIpc() {
       return { ok: false, error: 'The captured screen image is too large.', message: 'The captured screen image is too large.', requestId };
     }
 
+    const accessToken = desktopAuthSession?.access_token;
+    const publishableKey = typeof request.publishableKey === 'string' ? request.publishableKey.trim() : '';
+    if (!accessToken || !publishableKey) {
+      return { ok: false, error: 'Sign in to use HeySolvely.', message: 'Sign in to use HeySolvely.', requestId };
+    }
+
     ensureAssistantSession({
       clientSessionId: typeof request.clientSessionId === 'string' ? request.clientSessionId : null,
       sessionId: typeof request.sessionId === 'string' ? request.sessionId : null,
@@ -1510,9 +1559,12 @@ function registerOverlayIpc() {
 
     let streamedText = '';
     try {
-      const answer = await generateOverlayAnswer({
-        apiKey: process.env.GEMINI_API_KEY,
-        model: OVERLAY_MODEL,
+      const aiResult = await generateOverlayAnswer({
+        accessToken,
+        publishableKey,
+        requestId,
+        autoScan: Boolean(request.autoScan),
+        feature: request.imageBase64 ? 'screen_help' : 'homework_help',
         system: preparedPrompt.system,
         user: preparedPrompt.user,
         imageBase64: request.imageBase64,
@@ -1529,6 +1581,7 @@ function registerOverlayIpc() {
         },
       });
 
+      const answer = aiResult.answer;
       const finalAnswer = String(answer || streamedText || '').trim();
       assistantSessionManager.addMessage('assistant', finalAnswer, {
         source,
@@ -1539,7 +1592,7 @@ function registerOverlayIpc() {
       if (assistantSnapshot().status === 'thinking') transitionAssistant('responding');
       if (assistantSnapshot().status === 'responding') transitionAssistant('active');
       emitAssistantEvent(SESSION_EVENTS.AI_COMPLETED, { requestId, ok: true });
-      return { ok: true, answer: finalAnswer, requestId };
+      return { ok: true, answer: finalAnswer, requestId, usage: aiResult.usage };
     } catch (error) {
       const message = error?.message || 'The AI request failed.';
       const cancelled = /cancelled|canceled/i.test(message);

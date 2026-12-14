@@ -30,18 +30,19 @@ export class DeepgramService {
   private socket: WebSocket | null = null;
   private mediaRecorder: MediaRecorder | null = null;
   private activeStream: MediaStream | null = null;
-  private apiKey: string;
+  private tokenProvider: () => Promise<string>;
+  private generation = 0;
   private language: string;
   private onTranscript: (text: string, isFinal: boolean) => void;
   private onError: (error: any) => void;
 
   constructor(
-    apiKey: string,
+    tokenProvider: () => Promise<string>,
     onTranscript: (text: string, isFinal: boolean) => void,
     onError: (error: any) => void,
     language: string = 'en'
   ) {
-    this.apiKey = apiKey;
+    this.tokenProvider = tokenProvider;
     this.onTranscript = onTranscript;
     this.onError = onError;
     this.language = language;
@@ -91,13 +92,26 @@ export class DeepgramService {
   }
 
   async start(audioOptions: DeepgramAudioOptions = { source: 'microphone' }) {
+    this.stop();
+    const generation = this.generation;
     try {
       const stream = await this.acquireAudioStream(audioOptions);
+      if (generation !== this.generation) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       this.activeStream = stream;
+
+      const token = await this.tokenProvider();
+      if (!token) throw new Error('Audio transcription is not configured for this account.');
+      if (generation !== this.generation) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
 
       const url = `wss://api.deepgram.com/v1/listen?model=nova-2&language=${encodeURIComponent(this.language)}&smart_format=true&interim_results=true`;
 
-      this.socket = new WebSocket(url, ['token', this.apiKey]);
+      this.socket = new WebSocket(url, ['bearer', token]);
 
       this.socket.onopen = () => {
         console.log(`Deepgram WebSocket connected (language: ${this.language}, source: ${audioOptions.source})`);
@@ -136,11 +150,13 @@ export class DeepgramService {
       };
     } catch (err) {
       console.error('Failed to start Deepgram:', err);
+      this.stop();
       this.onError(err);
     }
   }
 
   stop() {
+    this.generation += 1;
     if (this.mediaRecorder) {
       try {
         if (this.mediaRecorder.state !== 'inactive') this.mediaRecorder.stop();

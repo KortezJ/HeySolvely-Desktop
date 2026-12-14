@@ -8,7 +8,7 @@ export default function Auth({
   const handoffMessage = handoffState === 'opened'
     ? 'Finish signing in in your browser. This window will update automatically.'
     : handoffState === 'error'
-      ? 'The browser sign-in page could not be opened. Try again.'
+      ? 'Secure sign-in could not be completed. Please start sign-in again from this app.'
       : '';
 
   return (

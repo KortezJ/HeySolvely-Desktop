@@ -10,8 +10,9 @@ import { generateOverlayAnswer } from '../electron/geminiOverlay.js';
 import { canTransition, SESSION_EVENTS } from '../shared/sessionProtocol.js';
 
 const baseRequest = {
-  apiKey: 'test-key',
-  model: 'test-model',
+  accessToken: 'test-access-token',
+  publishableKey: 'sb_publishable_test',
+  requestId: 'request-123',
   system: 'You are a test assistant.',
   user: 'What is 2 + 2?',
 };
@@ -28,31 +29,35 @@ test('request registry rejects duplicate ids and supports cancellation lookup', 
   assert.equal(registry.size, 0);
 });
 
-test('Gemini adapter handles a full response with a mocked fetch', async () => {
-  const answer = await generateOverlayAnswer({
+test('assistant adapter sends authenticated requests to the Supabase Edge Function', async () => {
+  const result = await generateOverlayAnswer({
     ...baseRequest,
-    fetchImpl: async () => new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ text: '4' }] } }],
-    }), { status: 200 }),
-  });
-  assert.equal(answer, '4');
-});
-
-test('Gemini adapter streams deltas and falls back to full response when SSE is rejected', async () => {
-  const deltas = [];
-  const answer = await generateOverlayAnswer({
-    ...baseRequest,
-    stream: true,
-    onDelta: (delta) => deltas.push(delta),
-    fetchImpl: async (url) => {
-      if (url.includes('streamGenerateContent')) return new Response('unsupported', { status: 404 });
-      return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: 'fallback answer' }] } }],
-      }), { status: 200 });
+    imageBase64: 'data:image/png;base64,AA==',
+    autoScan: true,
+    fetchImpl: async (url, init) => {
+      assert.equal(url, 'https://rssgynevazhbaynpcxpp.supabase.co/functions/v1/assistant-ai');
+      const headers = new Headers(init.headers);
+      assert.equal(headers.get('Authorization'), 'Bearer test-access-token');
+      assert.equal(headers.get('apikey'), 'sb_publishable_test');
+      const body = JSON.parse(init.body);
+      assert.equal(body.requestId, 'request-123');
+      assert.equal(body.autoScan, true);
+      assert.equal(body.imageBase64, 'data:image/png;base64,AA==');
+      return Response.json({ answer: '4', usage: { status: 'succeeded', successfulScan: true } });
     },
   });
-  assert.equal(answer, 'fallback answer');
-  assert.deepEqual(deltas, []);
+  assert.deepEqual(result, { answer: '4', usage: { status: 'succeeded', successfulScan: true } });
+});
+
+test('assistant adapter forwards the completed answer as one response delta', async () => {
+  const deltas = [];
+  const result = await generateOverlayAnswer({
+    ...baseRequest,
+    onDelta: (delta) => deltas.push(delta),
+    fetchImpl: async () => Response.json({ answer: 'completed answer', usage: { usefulAnswer: true } }),
+  });
+  assert.deepEqual(result, { answer: 'completed answer', usage: { usefulAnswer: true } });
+  assert.deepEqual(deltas, ['completed answer']);
 });
 
 test('Gemini adapter converts an external abort into a cancellation error', async () => {

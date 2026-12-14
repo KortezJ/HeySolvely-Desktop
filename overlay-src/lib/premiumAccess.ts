@@ -1,6 +1,5 @@
 export function hasPremiumAccess(isSubscribed = false, devUnlock = false): boolean {
-  // Auth and paywall bypassed for overlay for now
-  return true;
+  return isSubscribed || devUnlock;
 }
 
 export async function resolveDevPremiumUnlock(): Promise<boolean> {
