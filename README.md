@@ -29,10 +29,10 @@ Successful signed releases on `main` create an immutable `vX.Y.Z` release with
 `HeySolvely-X.Y.Z.exe` and update the existing `latest` download. Bump the app
 version for each release. Electron's own version is maintained separately.
 
-Release builds require a trusted Windows code-signing certificate. Configure the
-GitHub Actions secrets `WINDOWS_SIGNING_CERTIFICATE` (the base64-encoded PFX)
-and `WINDOWS_SIGNING_PASSWORD`. Keep the certificate and password out of Git.
-The workflow verifies the Authenticode signature before publishing.
+When the GitHub Actions secrets `WINDOWS_SIGNING_CERTIFICATE` (the base64-encoded
+PFX) and `WINDOWS_SIGNING_PASSWORD` are configured, releases are Authenticode
+signed and the workflow verifies the signature. Until then, the workflow can
+publish an unsigned build; Windows may show a SmartScreen warning for users.
 
 Set `CSC_LINK` and `CSC_KEY_PASSWORD` in the local environment for signed builds.
 The production configuration also requires the Supabase URL and publishable key.

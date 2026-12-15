@@ -62,11 +62,21 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
         shell: pwsh
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:CSC_LINK) -or [string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) {
-            throw 'Configure WINDOWS_SIGNING_CERTIFICATE and WINDOWS_SIGNING_PASSWORD before publishing.'
+          $hasSigningCertificate = -not [string]::IsNullOrWhiteSpace($env:CSC_LINK) -and -not [string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)
+          if ($hasSigningCertificate) {
+            npm run release:win
+          } else {
+            Write-Warning 'No Windows signing certificate configured. Publishing an unsigned portable build; add WINDOWS_SIGNING_CERTIFICATE and WINDOWS_SIGNING_PASSWORD for trusted Windows downloads.'
+            node scripts/check-production-config.mjs
+            npm run build:desktop
+            npx electron-builder --win portable --publish never
           }
-          npm run release:win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($hasSigningCertificate) {
+            'SIGNED_BUILD=true' >> $env:GITHUB_ENV
+          } else {
+            'SIGNED_BUILD=false' >> $env:GITHUB_ENV
+          }
 
       - name: Verify portable download name
         shell: pwsh
@@ -78,7 +88,12 @@ jobs:
             Copy-Item -LiteralPath $exe.FullName -Destination $expected -Force
           }
           $signature = Get-AuthenticodeSignature -LiteralPath $expected
-          if ($signature.Status -ne 'Valid') { throw 'The Windows executable does not have a valid Authenticode signature.' }
+          if ($env:SIGNED_BUILD -eq 'true' -and $signature.Status -ne 'Valid') {
+            throw 'The Windows executable does not have a valid Authenticode signature.'
+          }
+          if ($env:SIGNED_BUILD -ne 'true') {
+            Write-Warning 'The Windows executable is unsigned. Users may see a SmartScreen warning until a certificate is configured.'
+          }
           Copy-Item -LiteralPath $expected -Destination "release/HeySolvely-$env:APP_VERSION.exe"
 
       - name: Create update manifest
