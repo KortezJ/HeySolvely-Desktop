@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Loading</title>
+    <link rel="stylesheet" href="../shared/onboarding-background.css" />
     <style>
       html,
       body {
@@ -16,6 +17,7 @@
       }
 
       .splash {
+        box-sizing: border-box;
         height: 100%;
         display: flex;
         flex-direction: column;
@@ -24,9 +26,11 @@
         gap: 26px;
 
         border-radius: 14px;
-        background: linear-gradient(160deg, #6a6a83 0%, #5a5a70 55%, #52526a 100%);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        color: #fff;
+        background:
+          var(--onboarding-footer-fade) bottom / 100% 48% no-repeat,
+          var(--onboarding-background);
+        border: 1px solid rgba(25, 25, 29, 0.09);
+        color: #19191d;
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
         opacity: 0;
@@ -58,8 +62,15 @@
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        border: 2px solid rgba(255, 255, 255, 0.22);
-        border-top-color: rgba(255, 255, 255, 0.92);
+        background: conic-gradient(
+          from 0deg,
+          #26354a 0deg,
+          #3b4658 86deg,
+          rgba(38, 53, 74, 0.24) 220deg,
+          #26354a 360deg
+        );
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
+        mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
         animation: splash-spin 700ms linear infinite;
       }
 
@@ -84,8 +95,8 @@
   </head>
   <body>
     <div class="splash" id="splash">
-      <!-- Relative path: this file is loaded by Electron, not served by Vite. -->
-      <img class="splash-mark" src="./assets/heysolvely-mark.png" alt="" aria-hidden="true" />
+      <!-- Reserve this space for the future HeySolvely logo. -->
+      <div class="splash-mark" aria-hidden="true"></div>
 
       <h1 class="splash-name">HeySolvely</h1>
 

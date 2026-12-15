@@ -187,7 +187,6 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           className="overlay-select-trigger"
-          title={displayLabel}
           onClick={() => {
             if (disabled) return;
             if (open) {

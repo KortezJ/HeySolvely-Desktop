@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SettingsPane, { ContactSupportDialog, SettingsNavigation } from './SettingsModal.jsx';
+import SettingsPane, { ContactSupportDialog, SettingsNavigation, UserIcon, getAccountName } from './SettingsModal.jsx';
 import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
+import { SessionSummary, SessionTranscript } from './SessionReviewText.jsx';
+import { sampleSession } from './sampleSession.js';
 import {
   deleteAssistantSession,
   getAssistantSession,
@@ -13,18 +15,15 @@ import {
 } from '../lib/assistantSessions.js';
 import './Dashboard.css';
 
-function ArrowDoorIn() {
+function SidebarToggleIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path
-        d="m17,6c0-1.195-.703-2.217-1.714-2.7l-2.993,2.993c-.188.188-.293.442-.293.707v6c0,.265.105.52.293.707l2.993,2.993c1.011-.483,1.714-1.505,1.714-2.7V6Z"
-        fill="currentColor"
-      />
-      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m7.563,15.738c.544.761,1.43,1.262,2.437,1.262h4c1.657,0,3-1.343,3-3V6c0-1.657-1.343-3-3-3h-4c-1.009,0-1.898.502-2.441,1.267" />
-        <line x1="9" y1="10" x2="3" y2="10" />
-        <polyline points="6.25 12.5 9 10 6.25 7.5" />
-      </g>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m17,12v2c0,1.657-1.343,3-3,3h-2" />
+      <path d="m3,8v-2c0-1.657,1.343-3,3-3h2" />
+      <polyline points="17 8 17 3 12 3" />
+      <polyline points="3 12 3 17 8 17" />
+      <line x1="12" x2="17" y1="8" y2="3" />
+      <line x1="8" x2="3" y1="12" y2="17" />
     </svg>
   );
 }
@@ -34,15 +33,6 @@ function HomeIcon() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
       <path d="M9 21v-7h6v7" />
-    </svg>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <circle cx="10.5" cy="10.5" r="5.5" />
-      <path d="m15 15 4 4" />
     </svg>
   );
 }
@@ -92,11 +82,24 @@ function CopyIcon() {
   );
 }
 
+function LegacySendIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g transform="translate(3 3)" fill="currentColor">
+        <path d="m11.544.458c-.413-.414-1.016-.562-1.573-.381L1.078,2.935C.486,3.125.077,3.627.01,4.244c-.068.618.224,1.197.761,1.511l2.784,1.63,2.74-2.74c.293-.293.768-.293 1.061,0 .293.293.293.768,0 1.061L4.62,8.442l1.626,2.789c.283.486.784.771,1.334.771.058,0,.116-.003.175-.01.618-.067,1.12-.476,1.311-1.068l2.858-8.894c.179-.557.033-1.159-.38-1.572Z" />
+      </g>
+    </svg>
+  );
+}
+
 function SendIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12h13" />
-      <path d="m13 6 6 6-6 6" />
+    <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g transform="translate(3 3)" fill="currentColor">
+        <path
+          d="m11.544.458c-.413-.414-1.016-.562-1.573-.381L1.078,2.935C.486,3.125.077,3.627.01,4.244c-.068.618.224,1.197.761,1.511l2.784,1.63,2.74-2.74c.293-.293.768-.293 1.061,0 .293.293.293.768,0,1.061l-2.736,2.736,1.626,2.789c.283.486.784.771,1.334.771.058,0,.116-.003.175-.01.618-.067,1.12-.476,1.311-1.068l2.858-8.894c.179-.557.033-1.159-.38-1.572Z"
+        />
+      </g>
     </svg>
   );
 }
@@ -124,18 +127,21 @@ function MeetingDetail({
   question,
   onQuestionChange,
   onResume,
-  onRegenerate,
   onAsk,
   onCopyTranscript,
-  isLoading,
+  onSummaryCommit,
   isAsking,
+  isResuming,
+  errorMessage,
 }) {
+  const [editingSummary, setEditingSummary] = useState(false);
+  const questionInputRef = useRef(null);
   const dateLabel = session.dateLabel || date.replace(/^[^,]+,\s*/, '');
-  const summaryText = notes || session.summary || '';
+  const hasSummary = Boolean(notes.trim());
 
   const handleCopySummary = async () => {
     try {
-      await navigator.clipboard?.writeText(summaryText);
+      await navigator.clipboard?.writeText(notes);
     } catch {
       // Clipboard access can be unavailable in the desktop shell.
     }
@@ -145,110 +151,165 @@ function MeetingDetail({
     event.preventDefault();
     const trimmed = question.trim();
     if (!trimmed || isAsking) return;
+    onTabChange('conversation');
     void onAsk?.(trimmed);
+  };
+
+  const handleTabChange = (value) => {
+    onTabChange(value);
+    if (value === 'conversation') {
+      window.setTimeout(() => questionInputRef.current?.focus(), 0);
+    }
+  };
+
+  const startSummaryEdit = () => setEditingSummary(true);
+  const handleSummaryKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    startSummaryEdit();
+  };
+  const handleSummaryBlur = () => {
+    setEditingSummary(false);
+    void onSummaryCommit?.(notes);
   };
 
   return (
     <div className="meeting-detail-view">
-      <div className="meeting-detail-inner">
-        <p className="meeting-detail-date">{dateLabel}</p>
-        <h1 className="meeting-detail-title">{session.title}</h1>
+      <header className="meeting-detail-header">
+        <div className="meeting-detail-heading">
+          {dateLabel && <p className="meeting-detail-date">{dateLabel}</p>}
+          <h1 className="meeting-detail-title">{session.title}</h1>
 
-        <div className="meeting-detail-toolbar">
-          <div className="meeting-tabs" role="tablist" aria-label="Lecture details">
-            {[
-              ['summary', 'Summary'],
-              ['transcript', 'Transcript'],
-              ['usage', 'Usage'],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === value}
-                className={`meeting-tab ${activeTab === value ? 'is-active' : ''}`}
-                onClick={() => onTabChange(value)}
-              >
-                {label}
+          <div className="meeting-detail-toolbar">
+            <div className="meeting-tabs" role="tablist" aria-label="Lecture details">
+              {[
+                ['summary', 'Summary'],
+                ['transcript', 'Transcript'],
+                ['conversation', 'Conversation'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === value}
+                  className={`meeting-tab ${activeTab === value ? 'is-active' : ''}`}
+                  onClick={() => handleTabChange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'summary' && <div className="meeting-detail-actions">
+              <button type="button" className="meeting-action-btn" onClick={handleCopySummary} disabled={!hasSummary}>
+                <CopyIcon />
+                <span>Copy summary</span>
               </button>
-            ))}
-          </div>
-
-          <div className="meeting-detail-actions">
-            <button type="button" className="meeting-action-btn" onClick={onRegenerate} disabled={isLoading}>
-              <RefreshIcon />
-              <span>{isLoading ? 'Working...' : 'Regenerate'}</span>
-            </button>
-            <button type="button" className="meeting-action-btn" onClick={handleCopySummary}>
-              <CopyIcon />
-              <span>Copy summary</span>
-            </button>
+            </div>}
+            {activeTab === 'transcript' && session.transcript?.trim() && (
+              <div className="meeting-detail-actions">
+                <button type="button" className="meeting-action-btn" onClick={onCopyTranscript}>
+                  <CopyIcon />
+                  <span>Copy transcript</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
+      </header>
+      <div className="meeting-detail-scroll" tabIndex={0} role="region" aria-label="Saved session content">
+        <div className="meeting-detail-inner">
+          {activeTab === 'summary' && (
+            <div className="meeting-content-panel">
+              {editingSummary ? (
+                <textarea
+                  autoFocus
+                  className="meeting-notes"
+                  dir="auto"
+                  value={notes}
+                  onChange={(event) => onNotesChange(event.target.value)}
+                  onBlur={handleSummaryBlur}
+                  placeholder="Write your session notes…"
+                  aria-label="Session notes"
+                />
+              ) : hasSummary ? (
+                <div
+                  className="meeting-summary-editable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={startSummaryEdit}
+                  onKeyDown={handleSummaryKeyDown}
+                  aria-label="Click to edit session summary"
+                  title="Click to edit"
+                >
+                  <SessionSummary text={notes} />
+                </div>
+              ) : (
+                <p
+                  className="meeting-empty-copy meeting-summary-editable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={startSummaryEdit}
+                  onKeyDown={handleSummaryKeyDown}
+                  aria-label="Click to add session notes"
+                >
+                  No summary yet. Click here to add notes.
+                </p>
+              )}
+            </div>
+          )}
 
-        {activeTab === 'summary' && (
-          <div className="meeting-content-scroll">
-            <textarea
-              className="meeting-notes"
-              dir="auto"
-              value={notes}
-              onChange={(event) => onNotesChange(event.target.value)}
-              placeholder="No summary yet. Regenerate a summary after recording a transcript."
-              aria-label="Lecture notes"
-            />
-          </div>
-        )}
+          {activeTab === 'transcript' && (
+            <div className="meeting-content-panel">
+              {session.transcript?.trim() ? (
+                <SessionTranscript session={session} />
+              ) : (
+                <p className="meeting-empty-copy">No transcript is available for this session yet.</p>
+              )}
+            </div>
+          )}
 
-        {activeTab === 'transcript' && (
-          <div className="meeting-tab-placeholder meeting-content-scroll">
-            {session.transcript?.trim() ? (
-              <pre className="meeting-transcript-text" dir="auto">{session.transcript}</pre>
-            ) : (
-              <p>No transcript is available for this session yet.</p>
-            )}
-            {session.transcript?.trim() && (
-              <button type="button" className="meeting-action-btn" onClick={onCopyTranscript}>
-                <CopyIcon />
-                <span>Copy transcript</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'usage' && (
-          <div className="meeting-tab-placeholder meeting-content-scroll">
-            {Object.keys(session.usage || {}).length > 0 ? (
-              <div className="meeting-usage-grid">
-                {Object.entries(session.usage).map(([key, value]) => (
-                  <div key={key} className="meeting-usage-item">
-                    <span>{key.replace(/([A-Z])/g, ' $1')}</span>
-                    <strong>{String(value)}</strong>
-                  </div>
-                ))}
-              </div>
-            ) : <p>No usage details are available for this session yet.</p>}
-          </div>
-        )}
+          {activeTab === 'conversation' && (
+            <div className="meeting-content-panel meeting-conversation">
+              {session.messages?.length ? session.messages.map((message) => (
+                <article key={message.id ?? message.sequence} className="meeting-message">
+                  <strong>{message.role === 'user' ? 'You' : 'HeySolvely'}</strong>
+                  <p dir="auto">{message.content}</p>
+                </article>
+              )) : <p className="meeting-empty-copy">No conversation was saved for this session.</p>}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="meeting-composer">
-        <button type="button" className="meeting-resume-btn" onClick={onResume}>
-          <LaunchIcon />
-          <span>Resume Session</span>
-        </button>
-        <form className="meeting-question-form" onSubmit={handleAsk}>
-          <input
-            type="text"
-            value={question}
-            onChange={(event) => onQuestionChange(event.target.value)}
-            placeholder="Ask about this session..."
-            aria-label="Ask about this session"
-          />
-          <button type="submit" className="meeting-send-btn" aria-label="Ask about this session" disabled={isAsking}>
-            {isAsking ? <span className="meeting-send-loading">…</span> : <SendIcon />}
+      <footer className="meeting-composer-footer">
+        <div className="meeting-composer">
+          {errorMessage && <p className="meeting-composer-error" role="alert" aria-live="polite">{errorMessage}</p>}
+          <button
+            type="button"
+            className="meeting-resume-btn"
+            onClick={onResume}
+            disabled={isResuming}
+            aria-busy={isResuming}
+          >
+            <LaunchIcon />
+            <span>{isResuming ? 'Resuming…' : 'Resume Session'}</span>
           </button>
-        </form>
-      </div>
+          <form className="meeting-question-form" onSubmit={handleAsk}>
+            <input
+              ref={questionInputRef}
+              type="text"
+              value={question}
+              onChange={(event) => onQuestionChange(event.target.value)}
+              placeholder="Ask about this session..."
+              aria-label="Ask about this session"
+            />
+            <button type="submit" className={`meeting-send-btn${isAsking ? ' is-loading' : ''}`} aria-label="Ask about this session" aria-busy={isAsking} disabled={isAsking}>
+              {isAsking ? <span className="meeting-send-loading">…</span> : <SendIcon />}
+            </button>
+          </form>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -281,6 +342,10 @@ function displaySessionFromSnapshot(snapshot) {
 }
 
 export default function Dashboard({ onStart, starting = false, onSignOut, userSession }) {
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const accountMetadata = userSession?.user?.user_metadata;
+  const avatarUrl = [accountMetadata?.avatar_url, accountMetadata?.picture]
+    .find((url) => typeof url === 'string' && url.startsWith('https://'));
   const [detectable, setDetectable] = useState(false);
   const [restartRequired, setRestartRequired] = useState(false);
   const [trayAvailable, setTrayAvailable] = useState(true);
@@ -288,9 +353,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   const [relaunching, setRelaunching] = useState(false);
   const [sessionInProgress, setSessionInProgress] = useState(false);
   const [sessionStatus, setSessionStatus] = useState('idle');
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const searchButtonRef = useRef(null);
   const [sessionGroups, setSessionGroups] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState('');
@@ -301,11 +363,13 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   const [meetingTab, setMeetingTab] = useState('summary');
   const [meetingNotes, setMeetingNotes] = useState('');
   const [meetingQuestion, setMeetingQuestion] = useState('');
-  const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   const [isQuestionLoading, setIsQuestionLoading] = useState(false);
   const [settingsTab, setSettingsTab] = useState(null);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const win = window.app?.win;
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  useEffect(() => win?.onMaximizedChange?.(setIsMaximized), [win]);
 
   useEffect(() => {
     void (async () => {
@@ -519,11 +583,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     }
   };
 
-  const closeSearch = () => {
-    setIsSearchOpen(false);
-    setSearchQuery('');
-  };
-
   const handleBackToSessions = () => {
     sessionDetailRequest.current += 1;
     setSelectedSessionId(null);
@@ -550,13 +609,13 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   };
 
   const handleOpenSession = async (session) => {
-    closeSearch();
     const requestId = ++sessionDetailRequest.current;
     setSelectedSessionId(session.id);
     setSelectedSession(session);
     setMeetingTab('summary');
     setMeetingNotes(session.summary || '');
     setMeetingQuestion('');
+    if (session.isSample) return;
     const detail = await getAssistantSession(session.id, userId);
     if (requestId === sessionDetailRequest.current && detail.data) {
       setSelectedSession(detail.data);
@@ -572,50 +631,69 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     if (!selectedSession) return;
     setSessionInProgress(true);
     setSessionStatus('starting');
-    const result = await window.app?.session?.resume?.({
-      sessionId: selectedSession.id,
-      clientSessionId: selectedSession.clientSessionId,
-    });
-    if (!result?.ok) {
+    setSessionsError('');
+    try {
+      const result = await window.app?.session?.resume?.({
+        ...(selectedSession.isSample ? {} : {
+          sessionId: selectedSession.id,
+          clientSessionId: selectedSession.clientSessionId,
+        }),
+        title: selectedSession.title,
+        restore: {
+          title: selectedSession.title,
+          transcript: selectedSession.transcript,
+          transcriptSegments: selectedSession.transcriptSegments,
+          messages: selectedSession.messages,
+        },
+      });
+      if (!result?.ok) throw new Error(result?.error || 'The session could not be resumed.');
+
+      const snapshot = result.snapshot;
+      const overlayResult = await window.app?.overlay?.open?.({
+        resumeSessionId: snapshot?.clientSessionId || selectedSession.clientSessionId,
+        sessionId: snapshot?.id || selectedSession.id,
+      });
+      if (!overlayResult?.ok) throw new Error(overlayResult?.error || 'The overlay could not be opened.');
+
+      setSessionStatus(snapshot?.status || 'active');
+      setSessionInProgress(true);
+    } catch (error) {
       setSessionInProgress(false);
       setSessionStatus('error');
-      return;
+      setSessionsError(error?.message || 'The session could not be resumed.');
     }
-    await window.app?.overlay?.open?.({
-      resumeSessionId: selectedSession.clientSessionId,
-      sessionId: selectedSession.id,
-    });
   };
 
-  const handleRegenerateSummary = async () => {
-    if (!selectedSession || isSummaryLoading) return;
-    setIsSummaryLoading(true);
-    try {
-      const result = await window.app?.session?.regenerateSummary?.({
-        sessionId: selectedSession.id,
-        clientSessionId: selectedSession.clientSessionId,
-        transcript: selectedSession.transcript,
-        messages: selectedSession.messages,
-      });
-      if (!result?.ok) throw new Error(result?.error || result?.message || 'The summary could not be generated.');
-      setMeetingNotes(result.summary || '');
-      setSelectedSession((current) => current ? { ...current, summary: result.summary || '' } : current);
-      await updateAssistantSummary(selectedSession.id, userId, result.summary || '');
-      await refreshSessions();
-    } catch (error) {
-      setSessionsError(error?.message || 'The summary could not be generated.');
-    } finally {
-      setIsSummaryLoading(false);
+  const handleSummaryCommit = async (summary) => {
+    if (!selectedSession) return;
+    const nextSummary = String(summary || '');
+    setSelectedSession((current) => current ? { ...current, summary: nextSummary } : current);
+    setMeetingNotes(nextSummary);
+    if (selectedSession.isSample) return;
+
+    const result = await updateAssistantSummary(selectedSession.id, userId, nextSummary);
+    if (!result.ok) {
+      setSessionsError(result.error?.message || 'The summary could not be saved.');
+      return;
     }
+    setSessionGroups((groups) => groups.map((group) => ({
+      ...group,
+      sessions: group.sessions.map((session) => (
+        session.id === selectedSession.id ? { ...session, summary: nextSummary } : session
+      )),
+    })));
   };
 
   const handleAskAboutSession = async (question) => {
     if (!selectedSession || isQuestionLoading) return;
     setIsQuestionLoading(true);
+    setSessionsError('');
     try {
       const result = await window.app?.session?.ask?.({
-        sessionId: selectedSession.id,
-        clientSessionId: selectedSession.clientSessionId,
+        ...(selectedSession.isSample ? {} : {
+          sessionId: selectedSession.id,
+          clientSessionId: selectedSession.clientSessionId,
+        }),
         question,
         transcriptData: selectedSession.transcript,
         messages: selectedSession.messages,
@@ -630,7 +708,9 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       ];
       setSelectedSession((current) => current ? { ...current, messages: nextMessages } : current);
       setMeetingQuestion('');
-      await appendAssistantMessages(selectedSession.id, userId, nextMessages.slice(-2));
+      if (!selectedSession.isSample) {
+        await appendAssistantMessages(selectedSession.id, userId, nextMessages.slice(-2));
+      }
     } catch (error) {
       setSessionsError(error?.message || 'The assistant could not answer.');
     } finally {
@@ -647,26 +727,21 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     }
   };
 
-  const query = searchQuery.trim().toLowerCase();
-  const filteredGroups = sessionGroups
-    .map((group) => ({
-      ...group,
-      sessions: group.sessions.filter((s) =>
-        s.title.toLowerCase().includes(query)
-      ),
-    }))
-    .filter((group) => group.sessions.length > 0);
   const closeSettings = useCallback(() => setSettingsTab(null), []);
-
-  const handleToggleSearch = () => {
-    if (isSearchOpen) {
-      closeSearch();
-      return;
-    }
-    closeSettings();
-    handleBackToSessions();
-    setIsSearchOpen(true);
-  };
+  const accountName = getAccountName(userSession?.user);
+  const showTopbarProfile = !isSidebarOpen && !settingsTab && !selectedSession;
+  const profileAvatar = avatarUrl && avatarUrl !== failedAvatarUrl ? (
+    <img src={avatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailedAvatarUrl(avatarUrl)} />
+  ) : (
+    <UserIcon />
+  );
+  const query = searchQuery.trim().toLowerCase();
+  const visibleGroups = query
+    ? sessionGroups.map((group) => ({
+      ...group,
+      sessions: group.sessions.filter((session) => session.title?.toLowerCase().includes(query)),
+    })).filter((group) => group.sessions.length > 0)
+    : sessionGroups;
 
   return (
     <main className={`dashboard-root${isSidebarOpen ? ' is-sidebar-open' : ''}`} aria-label="Dashboard">
@@ -678,12 +753,17 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           inert={!isSidebarOpen}
         >
           <div className="dashboard-sidebar-inner">
+            {isSidebarOpen && (
+              <div className="dashboard-sidebar-profile">
+                <span className="dashboard-sidebar-avatar" aria-hidden="true">{profileAvatar}</span>
+                <span className="dashboard-sidebar-profile-name" title={accountName}>{accountName}</span>
+              </div>
+            )}
             <button
               type="button"
               className="dashboard-sidebar-link"
               aria-current={selectedSession || settingsTab ? undefined : 'page'}
               onClick={() => {
-                closeSearch();
                 closeSettings();
                 handleBackToSessions();
               }}
@@ -696,7 +776,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               activeTab={settingsTab}
               onContactSupport={() => setIsSupportOpen(true)}
               onTabChange={(tab) => {
-                closeSearch();
                 setSettingsTab(tab);
               }}
               onSignOut={() => {
@@ -707,54 +786,53 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           </div>
         </nav>
         <section
-          className={`dashboard-canvas ${!settingsTab && !detectable && !selectedSession ? 'is-undetectable' : ''} ${!settingsTab && selectedSession ? 'meeting-detail-canvas' : ''}`}
+          className={`dashboard-canvas ${settingsTab ? 'has-settings-tab' : ''} ${!settingsTab && selectedSession ? 'is-session-view' : ''} ${!settingsTab && !detectable && !selectedSession ? 'is-undetectable' : ''}`}
           aria-label={settingsTab ? 'Dashboard settings' : selectedSession ? 'Lecture breakdown' : 'Main canvas'}
         >
           <div className="dashboard-topbar">
             <div className="dashboard-navigation-controls">
               <button
                 type="button"
-                className="topbar-sidebar-toggle"
+                className={showTopbarProfile ? 'topbar-sidebar-toggle has-profile' : 'topbar-sidebar-toggle'}
                 aria-label={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
                 title={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
                 aria-controls="dashboard-sidebar"
                 aria-expanded={isSidebarOpen}
                 onClick={() => setIsSidebarOpen((open) => !open)}
               >
-                <ArrowDoorIn />
+                {showTopbarProfile ? (
+                  <span className="topbar-profile-icon" aria-hidden="true">{profileAvatar}</span>
+                ) : (
+                  <SidebarToggleIcon />
+                )}
               </button>
-              <button
-                ref={searchButtonRef}
-                type="button"
-                aria-label={isSearchOpen ? 'Close session search' : 'Search sessions'}
-                title={isSearchOpen ? 'Close session search' : 'Search sessions'}
-                aria-expanded={isSearchOpen}
-                aria-controls={isSearchOpen ? 'dashboard-session-search' : undefined}
-                onClick={handleToggleSearch}
-              >
-                <SearchIcon />
-              </button>
-              {isSearchOpen && (
-                <div id="dashboard-session-search" className="dashboard-search" role="search" aria-label="Session history">
-                  <input
-                    type="search"
-                    aria-label="Search saved sessions"
-                    placeholder="Search sessions…"
-                    autoFocus
-                    dir="auto"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      closeSearch();
-                      searchButtonRef.current?.focus();
-                    }}
-                  />
-                </div>
+              {showTopbarProfile && (
+                <span className="canvas-account-name">{accountName}</span>
               )}
             </div>
+            {!settingsTab && selectedSession && (
+              <button
+                type="button"
+                className="win-btn session-back-btn"
+                aria-label="Back to sessions"
+                title="Back to sessions"
+                onClick={handleBackToSessions}
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="17" x2="3" y1="10" y2="10" />
+                  <polyline points="8 5 3 10 8 15" />
+                </svg>
+              </button>
+            )}
+            {!settingsTab && !selectedSession && (
+              <label className="dashboard-session-search">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <circle cx="8.5" cy="8.5" r="4.5" />
+                  <path d="m12 12 4 4" strokeLinecap="round" />
+                </svg>
+                <input type="search" aria-label="Search sessions" placeholder="Search sessions…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+              </label>
+            )}
             <div className="dashboard-win-controls" role="group" aria-label="Window controls">
               <button
                 type="button"
@@ -763,8 +841,23 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                 title="Minimize"
                 onClick={() => win?.minimize()}
               >
-                <svg width="11" height="1" viewBox="0 0 11 1" fill="currentColor">
+                <svg width="11" height="1" viewBox="0 0 11 1" fill="currentColor" aria-hidden="true">
                   <rect width="11" height="1" rx="0.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="win-btn"
+                aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+                title={isMaximized ? 'Restore window' : 'Maximize window'}
+                onClick={() => win?.toggleMaximize?.()}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true">
+                  {isMaximized ? (
+                    <path d="M4.5 3.5v-2h6v6h-2 M1.5 4.5h6v6h-6z" />
+                  ) : (
+                    <rect x="1.5" y="1.5" width="9" height="9" />
+                  )}
                 </svg>
               </button>
               <button
@@ -774,7 +867,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                 title="Close"
                 onClick={() => win?.close()}
               >
-                <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2">
+                <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
                   <path d="M1 1l8 8M9 1L1 9" strokeLinecap="round" />
                 </svg>
               </button>
@@ -793,6 +886,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
         />
         {!settingsTab && (selectedSession ? (
           <MeetingDetail
+            key={selectedSession.id}
             session={selectedSession}
             date={selectedSessionGroup?.date || selectedSession.date || ''}
             activeTab={meetingTab}
@@ -802,11 +896,12 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
             question={meetingQuestion}
             onQuestionChange={setMeetingQuestion}
             onResume={handleResumeSession}
-            onRegenerate={handleRegenerateSummary}
             onAsk={handleAskAboutSession}
             onCopyTranscript={handleCopyTranscript}
-            isLoading={isSummaryLoading}
+            onSummaryCommit={handleSummaryCommit}
             isAsking={isQuestionLoading}
+            isResuming={sessionStatus === 'starting'}
+            errorMessage={sessionsError}
           />
         ) : (
           <>
@@ -842,7 +937,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                 <div className="canvas-start-group">
                   <button
                     type="button"
-                    className={sessionInProgress ? 'btn-primary is-in-progress' : 'btn-primary btn-primary--sky'}
+                    className={sessionInProgress ? 'btn-primary is-in-progress' : 'btn-primary'}
                     onClick={handleToggleSession}
                     disabled={starting}
                     aria-label={sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely'}
@@ -862,12 +957,17 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
 
           {/* Canvas body content */}
           <div className="canvas-body">
+            {import.meta.env.DEV && (
+              <button type="button" className="meeting-action-btn" onClick={() => void handleOpenSession(sampleSession)}>
+                Preview sample session
+              </button>
+            )}
             {sessionsLoading ? (
               <div className="session-empty-state">
                 <p className="session-empty-title">Loading sessions…</p>
                 <p className="session-empty-subtitle">Syncing your saved assistant sessions.</p>
               </div>
-            ) : sessionsError && filteredGroups.length === 0 ? (
+            ) : sessionsError && sessionGroups.length === 0 ? (
               <div className="session-empty-state">
                 <p className="session-empty-title">Sessions are temporarily unavailable</p>
                 <p className="session-empty-subtitle">{sessionsError}</p>
@@ -876,24 +976,20 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                   <span>Try again</span>
                 </button>
               </div>
-            ) : filteredGroups.length === 0 ? (
+            ) : query && visibleGroups.length === 0 ? (
               <div className="session-empty-state">
-                {query ? (
-                  <p className="session-empty-subtitle">
-                    No sessions found matching &ldquo;{searchQuery}&rdquo;
-                  </p>
-                ) : (
-                  <>
-                    <p className="session-empty-title">No sessions recorded yet</p>
-                    <p className="session-empty-subtitle">
+                <p className="session-empty-title">No matching sessions</p>
+              </div>
+            ) : sessionGroups.length === 0 ? (
+              <div className="session-empty-state">
+                <p className="session-empty-title">No sessions recorded yet</p>
+                <p className="session-empty-subtitle">
                       Start a session or take a screenshot to begin solving. Your past sessions, questions, and solutions will appear here.
-                    </p>
-                  </>
-                )}
+                </p>
               </div>
             ) : (
               <div className="session-groups">
-                {filteredGroups.map((group) => (
+                {visibleGroups.map((group) => (
                   <section key={group.date} className="session-group" aria-label={group.date}>
                     <h2 className="session-group-date">{group.date}</h2>
                     <div className="session-list" role="list">
@@ -942,7 +1038,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       </div>
 
       {isSupportOpen && (
-        <ContactSupportDialog accessToken={userSession?.access_token} onClose={() => setIsSupportOpen(false)} />
+        <ContactSupportDialog onClose={() => setIsSupportOpen(false)} />
       )}
 
       {restartRequired && (

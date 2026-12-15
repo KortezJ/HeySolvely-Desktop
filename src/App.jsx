@@ -63,15 +63,21 @@ export default function App() {
 
     const removeDeepLinkListener = window.app?.auth?.onDeepLink?.((nextSession) => {
       void (async () => {
-        const { data, error } = await supabase.auth.setSession({
-          access_token: nextSession.access_token,
-          refresh_token: nextSession.refresh_token,
-        });
-        if (error) {
-          console.error('[auth] Could not apply desktop sign-in:', error.message);
-          return;
+        try {
+          if (!nextSession?.access_token || !nextSession?.refresh_token) {
+            throw new Error('The desktop sign-in response was incomplete.');
+          }
+          const { data, error } = await supabase.auth.setSession({
+            access_token: nextSession.access_token,
+            refresh_token: nextSession.refresh_token,
+          });
+          if (error) throw error;
+          if (!data.session) throw new Error('The desktop sign-in session could not be restored.');
+          await syncSession(data.session);
+        } catch (error) {
+          console.error('[auth] Could not apply desktop sign-in:', error?.message || error);
+          if (mounted) setAuthHandoff('error');
         }
-        await syncSession(data.session);
       })();
     });
     const removeDeepLinkErrorListener = window.app?.auth?.onDeepLinkError?.(() => {
@@ -165,8 +171,6 @@ export default function App() {
         checking={!authReady}
         busy={authHandoff === 'opening'}
         handoffState={authHandoff}
-        showDesignPreview={authBypassEnabled}
-        onUseDesignPreview={() => setDesignPreviewEnabled(true)}
       />
     );
   }

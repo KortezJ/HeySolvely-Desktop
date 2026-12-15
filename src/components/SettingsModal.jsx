@@ -43,13 +43,20 @@ function KeyboardIcon() {
   );
 }
 
-function UserIcon() {
+export function UserIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
       <circle cx="12" cy="7" r="4" />
     </svg>
   );
+}
+
+export function getAccountName(account) {
+  return account?.user_metadata?.full_name
+    || account?.user_metadata?.name
+    || account?.email?.split('@')[0]
+    || 'HeySolvely user';
 }
 
 function KeyIcon() {
@@ -124,17 +131,6 @@ function SignOutIcon() {
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
       <polyline points="16 17 21 12 16 7" />
       <line x1="21" y1="12" x2="9" y2="12" />
-    </svg>
-  );
-}
-
-function NeutralFaceIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <line x1="9" y1="9" x2="9.01" y2="9" />
-      <line x1="15" y1="9" x2="15.01" y2="9" />
-      <line x1="8.5" y1="15" x2="15.5" y2="15" />
     </svg>
   );
 }
@@ -380,6 +376,75 @@ const SETTINGS_TABS = [
   },
 ];
 
+const RESPONSE_STYLE_OPTIONS = [
+  { value: 'adaptive', label: 'Adaptive' },
+  { value: 'concise', label: 'Concise' },
+  { value: 'steps', label: 'Step-by-step' },
+  { value: 'tutor', label: 'Tutor' },
+  { value: 'hints', label: 'Hints' },
+  { value: 'custom', label: 'Custom' },
+];
+
+const DEFAULT_RESPONSE_MODE = {
+  id: 'general',
+  name: 'General',
+  responseStyle: 'adaptive',
+  customInstructions: '',
+  attachments: [],
+};
+
+function normalizeResponseModeAttachments(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value.reduce((result, attachment) => {
+    if (!attachment || typeof attachment.id !== 'string' || seen.has(attachment.id)) return result;
+    const name = String(attachment.name || 'Reference file').replace(/[\\/\0]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!name) return result;
+    seen.add(attachment.id);
+    result.push({
+      id: attachment.id,
+      name,
+      extension: typeof attachment.extension === 'string' ? attachment.extension.toLowerCase() : '',
+      size: Number.isFinite(attachment.size) ? Math.max(0, attachment.size) : 0,
+      characters: Number.isFinite(attachment.characters) ? Math.max(0, attachment.characters) : 0,
+      truncated: attachment.truncated === true,
+    });
+    return result;
+  }, []).slice(0, 5);
+}
+
+function normalizeResponseModes(value, fallback = DEFAULT_RESPONSE_MODE) {
+  const rawModes = Array.isArray(value) ? value : [];
+  const seen = new Set();
+  const modes = rawModes.reduce((result, rawMode) => {
+    if (!rawMode || typeof rawMode.id !== 'string' || seen.has(rawMode.id)) return result;
+    seen.add(rawMode.id);
+    result.push({
+      id: rawMode.id,
+      name: rawMode.id === 'general' ? 'General' : (String(rawMode.name || 'Custom mode').replace(/\s+/g, ' ').trim().slice(0, 48) || 'Custom mode'),
+      responseStyle: RESPONSE_STYLE_OPTIONS.some(({ value: style }) => style === rawMode.responseStyle)
+        ? rawMode.responseStyle
+        : 'adaptive',
+      customInstructions: typeof rawMode.customInstructions === 'string'
+        ? rawMode.customInstructions.replace(/\u0000/g, '').slice(0, 1200)
+        : '',
+      attachments: normalizeResponseModeAttachments(rawMode.attachments),
+    });
+    return result;
+  }, []);
+  const general = modes.find((mode) => mode.id === 'general') || {
+    ...DEFAULT_RESPONSE_MODE,
+    responseStyle: fallback.responseStyle || DEFAULT_RESPONSE_MODE.responseStyle,
+    customInstructions: fallback.customInstructions || '',
+    attachments: normalizeResponseModeAttachments(fallback.attachments),
+  };
+  return [general, ...modes.filter((mode) => mode.id !== 'general')];
+}
+
+function createResponseModeId() {
+  return globalThis.crypto?.randomUUID?.() || `mode-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function SettingsGroup({ title, children }) {
   return (
     <section className="settings-section">
@@ -423,50 +488,56 @@ export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContac
         </button>
       </div>
       <div className="dashboard-sidebar-footer">
-        <button type="button" className="dashboard-sidebar-link" onClick={onSignOut}>
+        <button type="button" className="dashboard-sidebar-link settings-sign-out-item" onClick={onSignOut}>
           <SignOutIcon />
           <span className="dashboard-sidebar-label">Sign out</span>
-        </button>
-        <button type="button" className="dashboard-sidebar-link settings-quit-item" onClick={() => window.app?.win?.close?.()}>
-          <NeutralFaceIcon />
-          <span className="dashboard-sidebar-label">Quit</span>
         </button>
       </div>
     </>
   );
 }
 
-export function ContactSupportDialog({ accessToken, onClose }) {
+const SUPPORT_EMAIL = 'support@heysolvely.com';
+const SUPPORT_SUBJECT_OPTIONS = [
+  'Sign-in or account access problem',
+  'Technical problem with the desktop app',
+  'Overlay or screen capture problem',
+  'Download or update problem',
+  'Billing or subscription question',
+  'Bug report',
+  'Feature request',
+  'Feedback or general question',
+];
+
+export function ContactSupportDialog({ onClose }) {
   const dialogRef = useRef(null);
-  const [message, setMessage] = useState('');
   const [subject, setSubject] = useState('');
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     dialogRef.current?.showModal();
   }, []);
 
-  async function send(event) {
+  async function openSupportEmail(event) {
     event.preventDefault();
-    if (sending || !subject || !message.trim() || !accessToken) return;
-    setSending(true);
+    if (opening || !subject) return;
+    setOpening(true);
     setError('');
     try {
-      const response = await fetch(`${BILLING_WEB_ORIGIN}/api/contact-support`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject, message }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.ok) throw new Error(result?.error || 'Your message could not be sent. Please try again.');
-      setSent(true);
+      const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+      const openExternal = window.app?.openExternal;
+      if (typeof openExternal === 'function') {
+        const opened = await openExternal(mailto);
+        if (!opened) throw new Error('Your email app could not be opened.');
+      } else {
+        window.location.href = mailto;
+      }
+      dialogRef.current?.close();
     } catch (failure) {
-      setError(failure.name === 'TimeoutError' ? 'The request timed out. Check before retrying.' : failure.message);
+      setError(failure?.message || `Open your email app and write to ${SUPPORT_EMAIL}.`);
     } finally {
-      setSending(false);
+      setOpening(false);
     }
   }
 
@@ -477,31 +548,22 @@ export function ContactSupportDialog({ accessToken, onClose }) {
       aria-labelledby="support-title"
       onClose={onClose}
       onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
-      onCancel={(event) => { if (sending) event.preventDefault(); }}
+      onCancel={(event) => { if (opening) event.preventDefault(); }}
     >
-      <form onSubmit={send}>
+      <form onSubmit={openSupportEmail}>
         <h2 id="support-title" className="settings-title">Contact Support</h2>
-        {sent ? (
-          <p className="settings-subtitle" role="status">Message sent. Our team can reply to your account email.</p>
-        ) : (
-          <>
-            <label htmlFor="support-subject">Subject</label>
-            <select id="support-subject" className="settings-select-btn" required value={subject} disabled={sending} onChange={(event) => setSubject(event.target.value)}>
-              <option value="" disabled>Choose a subject</option>
-              {['Technical issue', 'Account', 'Billing', 'Feedback', 'Other'].map((option) => <option key={option}>{option}</option>)}
-            </select>
-            <label htmlFor="support-message">Message</label>
-            <textarea id="support-message" className="settings-preference-textarea" required maxLength={4000} disabled={sending} value={message} onChange={(event) => setMessage(event.target.value)} />
-            {(!accessToken || error) && <p className="settings-inline-error" role="status">{error || 'Sign in to send a message to support.'}</p>}
-          </>
-        )}
+        <p className="settings-subtitle">Choose a subject and your default email app will open with it already filled in.</p>
+        <label htmlFor="support-subject">What do you need help with?</label>
+        <select id="support-subject" className="settings-select-btn" required value={subject} disabled={opening} onChange={(event) => setSubject(event.target.value)}>
+          <option value="" disabled>Choose a subject</option>
+          {SUPPORT_SUBJECT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+        {error && <p className="settings-inline-error" role="alert">{error} You can email {SUPPORT_EMAIL} directly.</p>}
         <div className="support-dialog-actions">
-          <button type="button" className="settings-btn-secondary" disabled={sending} onClick={() => dialogRef.current?.close()}>{sent ? 'Done' : 'Cancel'}</button>
-          {!sent && (
-            <button type="submit" className="settings-btn-secondary support-send" disabled={sending || !accessToken || !subject || !message.trim()}>
-              {sending ? 'Sending…' : 'Send'}
-            </button>
-          )}
+          <button type="button" className="settings-btn-secondary" disabled={opening} onClick={() => dialogRef.current?.close()}>Cancel</button>
+          <button type="submit" className="settings-btn-secondary support-send" disabled={opening || !subject}>
+            {opening ? 'Opening…' : 'Open email'}
+          </button>
         </div>
       </form>
     </dialog>
@@ -548,6 +610,14 @@ export default function SettingsPane({
   const [preferenceError, setPreferenceError] = useState(null);
   const [responseStyle, setResponseStyle] = useState(() => localStorage.getItem('overlay_response_style') || 'adaptive');
   const [customInstructions, setCustomInstructions] = useState(() => localStorage.getItem('overlay_custom_instructions') || '');
+  const [responseModes, setResponseModes] = useState(() => normalizeResponseModes([], {
+    responseStyle: localStorage.getItem('overlay_response_style') || 'adaptive',
+    customInstructions: localStorage.getItem('overlay_custom_instructions') || '',
+  }));
+  const [activeResponseModeId, setActiveResponseModeId] = useState('general');
+  const [modeFilesBusy, setModeFilesBusy] = useState(false);
+  const [modeFilesError, setModeFilesError] = useState('');
+  const [proAccess, setProAccess] = useState(false);
   const [billingPass, setBillingPass] = useState(null);
   const [billingStatus, setBillingStatus] = useState('idle');
   const [pricingPlans, setPricingPlans] = useState(BILLING_PLANS);
@@ -587,6 +657,24 @@ export default function SettingsPane({
   useEffect(() => {
     if (!isOpen) return undefined;
     let active = true;
+    if (!session?.access_token) {
+      setProAccess(false);
+      return undefined;
+    }
+    window.app?.settings?.getProAccess?.()
+      .then((value) => {
+        if (active) setProAccess(value === true);
+      })
+      .catch((error) => {
+        if (active) setProAccess(false);
+        console.warn('Could not verify Pro access:', error);
+      });
+    return () => { active = false; };
+  }, [isOpen, session?.access_token]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let active = true;
     fetch(PRICING_API_URL, { headers: { Accept: 'application/json' }, credentials: 'omit' })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
@@ -619,8 +707,20 @@ export default function SettingsPane({
     window.app?.settings?.getResponsePreferences?.()
       .then((preferences) => {
         if (!active || !preferences) return;
-        if (preferences.responseStyle !== undefined) setResponseStyle(preferences.responseStyle);
-        if (preferences.customInstructions !== undefined) setCustomInstructions(preferences.customInstructions);
+        const modes = normalizeResponseModes(preferences.modes, {
+          responseStyle: preferences.responseStyle,
+          customInstructions: preferences.customInstructions,
+        });
+        const nextActiveModeId = modes.some((mode) => mode.id === preferences.activeModeId)
+          ? preferences.activeModeId
+          : modes[0].id;
+        const activeMode = modes.find((mode) => mode.id === nextActiveModeId) || modes[0];
+        setResponseModes(modes);
+        setActiveResponseModeId(nextActiveModeId);
+        setResponseStyle(activeMode.responseStyle);
+        setCustomInstructions(activeMode.customInstructions);
+        localStorage.setItem('overlay_response_style', activeMode.responseStyle);
+        localStorage.setItem('overlay_custom_instructions', activeMode.customInstructions);
         if (isResponseLanguage(preferences.responseLanguage)) setResponseLanguage(preferences.responseLanguage);
       })
       .catch((error) => console.warn('Could not load AI response preferences:', error));
@@ -658,14 +758,16 @@ export default function SettingsPane({
 
   const account = session?.user || {};
   const accountEmail = account.email || 'Signed-in desktop account';
-  const accountName = account.user_metadata?.full_name
-    || account.user_metadata?.name
-    || accountEmail.split('@')[0]
-    || 'HeySolvely user';
+  const accountName = getAccountName(account);
   const profilePlan = account.user_metadata?.plan || account.user_metadata?.subscription_plan;
   const accountPlan = String(
     billingStatus === 'ready' ? (billingPass?.plan || 'Free') : (profilePlan || 'Free'),
   ).toUpperCase();
+  const hasProAccess = proAccess || (
+    billingStatus === 'ready' &&
+    billingPass?.status === 'active' &&
+    !['free', 'basic'].includes(String(billingPass?.plan || billingPass?.tier || '').toLowerCase())
+  );
   const memberSince = account.created_at
     ? new Date(account.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
     : 'Current account';
@@ -887,8 +989,97 @@ export default function SettingsPane({
   };
 
   const saveResponsePreferences = (preferences) => {
-    window.app?.settings?.setResponsePreferences?.(preferences)
-      .catch((error) => console.warn('Could not save AI response preferences:', error));
+    const result = window.app?.settings?.setResponsePreferences?.(preferences);
+    Promise.resolve(result).catch((error) => console.warn('Could not save AI response preferences:', error));
+  };
+
+  const applyResponseModeState = (nextModes, nextActiveModeId = activeResponseModeId) => {
+    const modes = normalizeResponseModes(nextModes, {
+      responseStyle,
+      customInstructions,
+    });
+    const activeModeId = modes.some((mode) => mode.id === nextActiveModeId)
+      ? nextActiveModeId
+      : modes[0].id;
+    const activeMode = modes.find((mode) => mode.id === activeModeId) || modes[0];
+    setResponseModes(modes);
+    setActiveResponseModeId(activeModeId);
+    setResponseStyle(activeMode.responseStyle);
+    setCustomInstructions(activeMode.customInstructions);
+    return { modes, activeModeId, activeMode };
+  };
+
+  const persistResponseModes = (nextModes, nextActiveModeId = activeResponseModeId) => {
+    const { modes, activeModeId, activeMode } = applyResponseModeState(nextModes, nextActiveModeId);
+    savePreference('overlay_response_style', activeMode.responseStyle);
+    savePreference('overlay_custom_instructions', activeMode.customInstructions);
+    saveResponsePreferences({ modes, activeModeId });
+  };
+
+  const updateActiveResponseMode = (patch) => {
+    const nextModes = responseModes.map((mode) => mode.id === activeResponseModeId
+      ? { ...mode, ...patch }
+      : mode);
+    persistResponseModes(nextModes);
+  };
+
+  const selectResponseMode = (modeId) => {
+    if (!responseModes.some((mode) => mode.id === modeId)) return;
+    setModeFilesError('');
+    persistResponseModes(responseModes, modeId);
+  };
+
+  const addResponseMode = () => {
+    const newMode = {
+      id: createResponseModeId(),
+      name: 'New mode',
+      responseStyle: 'adaptive',
+      customInstructions: '',
+    };
+    persistResponseModes([...responseModes, newMode], newMode.id);
+  };
+
+  const removeResponseMode = (modeId) => {
+    if (modeId === 'general') return;
+    const mode = responseModes.find((item) => item.id === modeId);
+    if (!mode || !window.confirm(`Remove the “${mode.name}” mode?`)) return;
+    const nextModes = responseModes.filter((item) => item.id !== modeId);
+    persistResponseModes(nextModes, activeResponseModeId === modeId ? 'general' : activeResponseModeId);
+  };
+
+  const addResponseModeFiles = async () => {
+    if (!activeResponseMode || modeFilesBusy) return;
+    if (!hasProAccess) {
+      openPricingInBrowser();
+      return;
+    }
+    setModeFilesBusy(true);
+    setModeFilesError('');
+    try {
+      const result = await window.app?.settings?.pickResponseModeFiles?.(activeResponseMode.id);
+      if (!result?.ok) throw new Error(result?.error || 'Could not add reference files.');
+      if (Array.isArray(result.modes)) applyResponseModeState(result.modes, result.activeModeId);
+      if (Array.isArray(result.errors) && result.errors.length) setModeFilesError(result.errors.join(' '));
+    } catch (error) {
+      setModeFilesError(error?.message || 'Could not add reference files.');
+    } finally {
+      setModeFilesBusy(false);
+    }
+  };
+
+  const removeResponseModeFile = async (attachmentId) => {
+    if (!activeResponseMode || modeFilesBusy) return;
+    setModeFilesBusy(true);
+    setModeFilesError('');
+    try {
+      const result = await window.app?.settings?.removeResponseModeFile?.(activeResponseMode.id, attachmentId);
+      if (!result?.ok) throw new Error(result?.error || 'Could not remove this reference file.');
+      if (Array.isArray(result.modes)) applyResponseModeState(result.modes, result.activeModeId);
+    } catch (error) {
+      setModeFilesError(error?.message || 'Could not remove this reference file.');
+    } finally {
+      setModeFilesBusy(false);
+    }
   };
 
   const changePreference = async (value, key, setValue, save) => {
@@ -947,6 +1138,7 @@ export default function SettingsPane({
 
   const currentTab = SETTINGS_TABS.find(({ id }) => id === activeTab);
   if (!currentTab) return null;
+  const activeResponseMode = responseModes.find((mode) => mode.id === activeResponseModeId) || responseModes[0];
   const recurringPlans = pricingPlans.filter(({ id }) => id === 'monthly' || id === 'annual');
   const recurringPlan = recurringPlans.find(({ id }) => id === billingCycle) ?? recurringPlans[0];
   const billingCards = [
@@ -1045,10 +1237,10 @@ export default function SettingsPane({
               <SettingRow
                 title="Undetectable mode"
                 description={detectable
-                  ? 'HeySolvely can appear in screen sharing and in the taskbar.'
+                  ? 'The dashboard and overlay can appear in screen sharing and in the taskbar.'
                   : trayAvailable
-                    ? 'HeySolvely is hidden from screen sharing, the taskbar, and Alt-Tab.'
-                    : 'HeySolvely is hidden from screen sharing. The taskbar button stays visible while the tray icon is unavailable.'}
+                    ? 'The dashboard and overlay are hidden from screen sharing, the taskbar, and Alt-Tab.'
+                    : 'The dashboard and overlay are hidden from screen sharing. The taskbar button stays visible while the tray icon is unavailable.'}
               >
                 <button
                   type="button"
@@ -1183,47 +1375,119 @@ export default function SettingsPane({
 
         {activeTab === 'ai-responses' && (
           <>
-            <SettingsGroup title="Custom instructions">
-              <SettingRow title="What should HeySolvely know?" description="Add context about what you’re studying, your experience level, or how you want answers explained." className="settings-row--stacked">
-                <textarea
-                  className="settings-preference-textarea"
-                  aria-label="Custom response instructions"
-                  value={customInstructions}
-                  maxLength={1200}
-                  placeholder="I’m taking introductory calculus. Define unfamiliar symbols and use short steps."
-                  dir="auto"
-                  onChange={(event) => {
-                    const value = event.target.value.slice(0, 1200);
-                    setCustomInstructions(value);
-                    savePreference('overlay_custom_instructions', value);
-                    saveResponsePreferences({ customInstructions: value });
-                  }}
-                />
-              </SettingRow>
+            <SettingsGroup title="Your modes">
+              <div className="settings-modes-list">
+                {responseModes.map((mode) => (
+                  <div key={mode.id} className={`settings-mode-item${mode.id === activeResponseModeId ? ' is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="settings-mode-select"
+                      aria-pressed={mode.id === activeResponseModeId}
+                      onClick={() => selectResponseMode(mode.id)}
+                    >
+                      <span className="settings-mode-name">{mode.name}</span>
+                      <span className="settings-mode-status">{mode.id === activeResponseModeId ? 'Active' : 'Use mode'}</span>
+                    </button>
+                    {mode.id !== 'general' && (
+                      <button
+                        type="button"
+                        className="settings-mode-remove"
+                        aria-label={`Remove ${mode.name} mode`}
+                        onClick={() => removeResponseMode(mode.id)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button type="button" className="settings-btn-secondary settings-mode-add" onClick={addResponseMode}>
+                  + New mode
+                </button>
+              </div>
             </SettingsGroup>
 
-            <SettingsGroup title="Response defaults">
-              <SettingRow title="Response style" description="Choose how much detail you want in an answer." className="settings-row--field">
+            {activeResponseMode && (
+              <SettingsGroup title={`${activeResponseMode.name} settings`}>
+                <SettingRow title="Mode name" description="Give this mode a name you will recognize later." className="settings-row--field">
+                  <input
+                    className="settings-text-input"
+                    aria-label="Mode name"
+                    value={activeResponseMode.name}
+                    maxLength={48}
+                    disabled={activeResponseMode.id === 'general'}
+                    onChange={(event) => updateActiveResponseMode({ name: event.target.value.slice(0, 48) })}
+                  />
+                </SettingRow>
+
+                <SettingRow title="Response style" description="Choose how much detail you want in an answer." className="settings-row--field">
                 <select
                   className="settings-select-btn"
                   aria-label="Response style"
                   value={responseStyle}
                   onChange={(event) => {
                     const style = event.target.value;
-                    setResponseStyle(style);
-                    savePreference('overlay_response_style', style);
-                    saveResponsePreferences({ responseStyle: style });
+                    updateActiveResponseMode({ responseStyle: style });
                   }}
                 >
-                  <option value="adaptive">Adaptive</option>
-                  <option value="concise">Concise</option>
-                  <option value="steps">Step-by-step</option>
-                  <option value="tutor">Tutor</option>
-                  <option value="hints">Hints</option>
-                  <option value="custom">Custom</option>
+                  {RESPONSE_STYLE_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
-              </SettingRow>
-            </SettingsGroup>
+                </SettingRow>
+
+                <SettingRow title="What should HeySolvely know?" description="Add context about what you’re studying, your experience level, or how you want answers explained." className="settings-row--stacked">
+                  <textarea
+                    className="settings-preference-textarea"
+                    aria-label="Custom response instructions"
+                    value={customInstructions}
+                    maxLength={1200}
+                    placeholder="I’m taking introductory calculus. Define unfamiliar symbols and use short steps."
+                    dir="auto"
+                    onChange={(event) => updateActiveResponseMode({ customInstructions: event.target.value.slice(0, 1200) })}
+                  />
+                </SettingRow>
+
+                <SettingRow title="Reference files" description="Give this mode your own notes and documents as private context. This is a Pro feature." className="settings-row--stacked">
+                  <div className="settings-mode-files">
+                    <div className="settings-mode-files-toolbar">
+                      <span className="settings-badge-pro">PRO</span>
+                      <button
+                        type="button"
+                        className="settings-btn-secondary settings-mode-files-add"
+                        disabled={modeFilesBusy || billingStatus === 'loading'}
+                        onClick={() => void addResponseModeFiles()}
+                      >
+                        {modeFilesBusy ? 'Working…' : billingStatus === 'loading' ? 'Checking plan…' : hasProAccess ? '+ Add files' : 'Unlock with Pro'}
+                      </button>
+                    </div>
+                    {activeResponseMode.attachments?.length > 0 && (
+                      <div className="settings-mode-files-list" aria-label="Attached reference files">
+                        {activeResponseMode.attachments.map((attachment) => (
+                          <div className="settings-mode-file" key={attachment.id}>
+                            <div className="settings-mode-file-copy">
+                              <span className="settings-mode-file-name" title={attachment.name}>{attachment.name}</span>
+                              <span className="settings-mode-file-meta">
+                                {attachment.extension ? attachment.extension.toUpperCase() : 'FILE'} · {attachment.characters.toLocaleString()} characters{attachment.truncated ? ' · shortened' : ''}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="settings-mode-file-remove"
+                              disabled={modeFilesBusy}
+                              onClick={() => void removeResponseModeFile(attachment.id)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="settings-mode-files-note">Text notes, Markdown, CSV, JSON, Word, and text-based PDF files · up to 5 files per mode.</p>
+                    {modeFilesError && <p className="settings-inline-error" role="status">{modeFilesError}</p>}
+                  </div>
+                </SettingRow>
+              </SettingsGroup>
+            )}
           </>
         )}
 

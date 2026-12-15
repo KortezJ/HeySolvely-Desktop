@@ -1,0 +1,5 @@
+:root {
+  --onboarding-background: #fff;
+  --onboarding-footer-color: #dde2ee;
+  --onboarding-footer-fade: linear-gradient(180deg, transparent, var(--onboarding-footer-color));
+}

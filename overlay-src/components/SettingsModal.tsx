@@ -79,20 +79,6 @@ const SettingsModal: React.FC<SettingsProps> = ({
       }}
     >
       <style>{`
-        .settings-scrollable::-webkit-scrollbar {
-          width: 5px;
-        }
-        .settings-scrollable::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .settings-scrollable::-webkit-scrollbar-thumb {
-          background: rgba(255, 255, 255, 0.1);
-          border-radius: 99px;
-        }
-        .settings-scrollable::-webkit-scrollbar-thumb:hover {
-          background: rgba(255, 255, 255, 0.25);
-        }
-
         .premium-slider {
           -webkit-appearance: none;
           width: 100%;
@@ -155,7 +141,6 @@ const SettingsModal: React.FC<SettingsProps> = ({
               outline: 'none',
               ...({ WebkitAppRegion: 'no-drag' } as React.CSSProperties),
             }}
-            title="Close Settings"
             aria-label="Close Settings"
             onMouseEnter={(e) => {
               e.currentTarget.style.color = '#ffffff';
@@ -174,7 +159,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
           </button>
         </div>
 
-        <div className="settings-scrollable" style={styles.scrollableContent}>
+        <div style={styles.scrollableContent}>
           <div style={styles.tabContent}>
             <section aria-label="Overlay preferences">
               {/* Appearance & Scaling */}

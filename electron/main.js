@@ -4,7 +4,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildOverlayPrompt, isOverlayResponseStyle, MAX_CUSTOM_INSTRUCTIONS_CHARS } from './overlayPrompts.js';
-import { createDesktopAuthPkcePair, parseDesktopAuthCode } from './authHandoff.js';
+import {
+  extractDocumentText,
+  MAX_DOCUMENT_BYTES,
+  MAX_DOCUMENT_TEXT_CHARS,
+  SUPPORTED_DOCUMENT_EXTENSIONS,
+} from './documentText.js';
+import { createDesktopAuthPkcePair, parseDesktopAuthCode, resolveDesktopProtocolTarget } from './authHandoff.js';
 import { generateOverlayAnswer } from './geminiOverlay.js';
 import { AssistantSessionManager } from './sessionManager.js';
 import { ActiveRequestRegistry } from './aiRequestRegistry.js';
@@ -37,6 +43,7 @@ const {
   app,
   BrowserWindow,
   desktopCapturer,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -80,6 +87,15 @@ function loadLocalEnv() {
 }
 
 loadLocalEnv();
+
+const DEFAULT_RESPONSE_MODE_ID = 'general';
+const MAX_RESPONSE_MODES = 20;
+const MAX_RESPONSE_MODE_NAME_CHARS = 48;
+const MAX_RESPONSE_MODE_ATTACHMENTS = 5;
+const MAX_RESPONSE_MODE_ATTACHMENT_NAME_CHARS = 120;
+const MODE_ATTACHMENT_DIRECTORY_NAME = 'mode-context';
+const BILLING_WEB_ORIGIN = String(process.env.VITE_BILLING_WEB_URL || 'https://www.heysolvely.com').replace(/\/+$/, '');
+const PRO_ACCESS_CACHE_MS = 60_000;
 
 // Launch-time preferences have to be read before app.whenReady(). Hardware
 // acceleration can only be changed before the app starts, so toggling it uses
@@ -225,6 +241,7 @@ const SPLASH_FADE_MS = 300;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
+const dashboardSizeLockedWindows = new WeakSet();
 /** @type {BrowserWindow | null} */
 let overlayWindow = null;
 /** @type {ReturnType<typeof normalizeDesktopAuthSession> | null} */
@@ -309,6 +326,8 @@ function setStealthMode(enabled) {
     overlayWindow.webContents.send('privacy:sync-from-main', stealthModeEnabled);
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
+    // Undetectable mode covers both windows: the overlay and the dashboard.
+    applyContentProtection(mainWindow, stealthModeEnabled);
     mainWindow.webContents.send('privacy:sync-from-main', stealthModeEnabled);
     mainWindow.webContents.send('overlay:protection-changed', stealthModeEnabled);
   }
@@ -383,18 +402,223 @@ function saveSettingsPreference(patch = {}) {
   }
 }
 
-function normalizeResponsePreferences(values) {
-  const preferences = {};
-  if (isOverlayResponseStyle(values?.responseStyle)) {
-    preferences.responseStyle = values.responseStyle;
+function normalizeResponseModeAttachment(values) {
+  if (!values || typeof values !== 'object') return null;
+  const id = typeof values.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,95}$/i.test(values.id)
+    ? values.id
+    : null;
+  if (!id) return null;
+  const rawName = typeof values.name === 'string' ? values.name : 'Reference file';
+  const name = rawName.replace(/[\\/\0]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_RESPONSE_MODE_ATTACHMENT_NAME_CHARS);
+  if (!name) return null;
+  const extension = typeof values.extension === 'string'
+    ? values.extension.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 12)
+    : '';
+  const size = Number.isFinite(values.size) ? Math.max(0, Math.min(MAX_DOCUMENT_BYTES, Math.floor(values.size))) : 0;
+  const characters = Number.isFinite(values.characters)
+    ? Math.max(0, Math.min(MAX_DOCUMENT_TEXT_CHARS + 64, Math.floor(values.characters)))
+    : 0;
+  return {
+    id,
+    name,
+    extension,
+    size,
+    characters,
+    truncated: values.truncated === true,
+  };
+}
+
+function normalizeResponseModeAttachments(values, fallback = []) {
+  const source = Array.isArray(values) ? values : (Array.isArray(fallback) ? fallback : []);
+  const seen = new Set();
+  const attachments = [];
+  for (const rawAttachment of source) {
+    const attachment = normalizeResponseModeAttachment(rawAttachment);
+    if (!attachment || seen.has(attachment.id)) continue;
+    seen.add(attachment.id);
+    attachments.push(attachment);
+    if (attachments.length >= MAX_RESPONSE_MODE_ATTACHMENTS) break;
   }
-  if (typeof values?.customInstructions === 'string') {
-    preferences.customInstructions = values.customInstructions.slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS);
+  return attachments;
+}
+
+function normalizeResponseMode(values, fallback = {}) {
+  const id = typeof values?.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(values.id)
+    ? values.id
+    : fallback.id || `mode-${Date.now().toString(36)}`;
+  const rawName = typeof values?.name === 'string' ? values.name : fallback.name;
+  const name = String(rawName || 'Custom mode').replace(/\s+/g, ' ').trim().slice(0, MAX_RESPONSE_MODE_NAME_CHARS) || 'Custom mode';
+  return {
+    id,
+    name: id === DEFAULT_RESPONSE_MODE_ID ? 'General' : name,
+    responseStyle: isOverlayResponseStyle(values?.responseStyle)
+      ? values.responseStyle
+      : (isOverlayResponseStyle(fallback.responseStyle) ? fallback.responseStyle : 'adaptive'),
+    customInstructions: typeof values?.customInstructions === 'string'
+      ? values.customInstructions.replace(/\u0000/g, '').slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS)
+      : (typeof fallback.customInstructions === 'string' ? fallback.customInstructions.slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS) : ''),
+    attachments: normalizeResponseModeAttachments(values?.attachments, fallback.attachments),
+  };
+}
+
+function normalizeResponseModes(values, legacy = {}) {
+  const rawModes = Array.isArray(values) ? values : [];
+  const modes = [];
+  const seen = new Set();
+  for (const rawMode of rawModes) {
+    const mode = normalizeResponseMode(rawMode);
+    if (seen.has(mode.id)) continue;
+    seen.add(mode.id);
+    modes.push(mode);
+    if (modes.length >= MAX_RESPONSE_MODES) break;
   }
-  if (isResponseLanguage(values?.responseLanguage)) {
-    preferences.responseLanguage = values.responseLanguage;
+
+  const generalIndex = modes.findIndex((mode) => mode.id === DEFAULT_RESPONSE_MODE_ID);
+  const general = generalIndex >= 0
+    ? normalizeResponseMode(modes[generalIndex], {
+      id: DEFAULT_RESPONSE_MODE_ID,
+      name: 'General',
+      responseStyle: legacy.responseStyle,
+      customInstructions: legacy.customInstructions,
+    })
+    : normalizeResponseMode({
+      id: DEFAULT_RESPONSE_MODE_ID,
+      name: 'General',
+      responseStyle: legacy.responseStyle,
+      customInstructions: legacy.customInstructions,
+    });
+
+  const customModes = modes.filter((mode) => mode.id !== DEFAULT_RESPONSE_MODE_ID);
+  return [general, ...customModes].slice(0, MAX_RESPONSE_MODES);
+}
+
+function normalizeResponsePreferences(values = {}) {
+  const legacy = {
+    responseStyle: isOverlayResponseStyle(values?.responseStyle) ? values.responseStyle : 'adaptive',
+    customInstructions: typeof values?.customInstructions === 'string'
+      ? values.customInstructions.replace(/\u0000/g, '').slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS)
+      : '',
+  };
+  const modes = normalizeResponseModes(values?.modes, legacy);
+  const requestedModeId = typeof values?.activeModeId === 'string' ? values.activeModeId : DEFAULT_RESPONSE_MODE_ID;
+  const activeMode = modes.find((mode) => mode.id === requestedModeId) || modes[0];
+  return {
+    responseStyle: activeMode.responseStyle,
+    customInstructions: activeMode.customInstructions,
+    responseLanguage: isResponseLanguage(values?.responseLanguage) ? values.responseLanguage : 'auto',
+    modes,
+    activeModeId: activeMode.id,
+  };
+}
+
+function updateResponsePreferences(current, values = {}) {
+  const base = normalizeResponsePreferences(current);
+  const modes = normalizeResponseModes(
+    Array.isArray(values?.modes) ? values.modes : base.modes,
+    base,
+  );
+  const requestedModeId = typeof values?.activeModeId === 'string' ? values.activeModeId : base.activeModeId;
+  const activeModeId = modes.some((mode) => mode.id === requestedModeId)
+    ? requestedModeId
+    : DEFAULT_RESPONSE_MODE_ID;
+  const hasStylePatch = isOverlayResponseStyle(values?.responseStyle);
+  const hasInstructionsPatch = typeof values?.customInstructions === 'string';
+  const patchedModes = (hasStylePatch || hasInstructionsPatch)
+    ? modes.map((mode) => mode.id === activeModeId
+      ? normalizeResponseMode({
+        ...mode,
+        responseStyle: hasStylePatch ? values.responseStyle : mode.responseStyle,
+        customInstructions: hasInstructionsPatch ? values.customInstructions : mode.customInstructions,
+      }, mode)
+      : mode)
+    : modes;
+  return normalizeResponsePreferences({
+    modes: patchedModes,
+    activeModeId,
+    responseLanguage: isResponseLanguage(values?.responseLanguage)
+      ? values.responseLanguage
+      : base.responseLanguage,
+  });
+}
+
+function getResponseModeAttachmentDirectory() {
+  try {
+    return path.join(app.getPath('userData'), MODE_ATTACHMENT_DIRECTORY_NAME);
+  } catch {
+    return path.join(__dirname, '..', MODE_ATTACHMENT_DIRECTORY_NAME);
   }
-  return preferences;
+}
+
+function getResponseModeAttachmentPath(modeId, attachmentId) {
+  if (
+    typeof modeId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(modeId) ||
+    typeof attachmentId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(attachmentId)
+  ) return null;
+  return path.join(getResponseModeAttachmentDirectory(), `${modeId}-${attachmentId}.txt`);
+}
+
+function readResponseModeReferenceContext(mode) {
+  const attachments = Array.isArray(mode?.attachments) ? mode.attachments : [];
+  const sections = [];
+  let totalCharacters = 0;
+  const maxCharacters = 60_000;
+
+  for (const attachment of attachments) {
+    const filePath = getResponseModeAttachmentPath(mode.id, attachment.id);
+    if (!filePath || totalCharacters >= maxCharacters) continue;
+    try {
+      const remaining = maxCharacters - totalCharacters;
+      const content = fs.readFileSync(filePath, 'utf8').replace(/\u0000/g, '').slice(0, remaining);
+      if (!content.trim()) continue;
+      const section = `File: ${attachment.name}\n${content}`;
+      sections.push(section);
+      totalCharacters += section.length;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        console.warn('[mode-context] Could not read reference file:', error?.message || error);
+      }
+    }
+  }
+
+  return sections.join('\n\n');
+}
+
+function removeResponseModeAttachmentFile(modeId, attachmentId) {
+  const filePath = getResponseModeAttachmentPath(modeId, attachmentId);
+  if (!filePath) return;
+  try {
+    fs.unlinkSync(filePath);
+  } catch (error) {
+    if (error?.code !== 'ENOENT') console.warn('[mode-context] Could not remove reference file:', error?.message || error);
+  }
+}
+
+let proAccessCache = { accessToken: '', value: false, expiresAt: 0 };
+
+async function hasDesktopProAccess() {
+  if (process.env.ELECTRON_PREMIUM_UNLOCK === '1' && !app.isPackaged) return true;
+  const accessToken = desktopAuthSession?.access_token;
+  if (!accessToken) return false;
+  if (proAccessCache.accessToken === accessToken && proAccessCache.expiresAt > Date.now()) {
+    return proAccessCache.value;
+  }
+
+  try {
+    const response = await net.fetch(`${BILLING_WEB_ORIGIN}/api/pass-status`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    const pass = payload?.pass;
+    const plan = String(pass?.plan || pass?.tier || '').trim().toLowerCase();
+    const value = response.ok && pass?.status === 'active' && plan !== '' && !['free', 'basic'].includes(plan);
+    proAccessCache = { accessToken, value, expiresAt: Date.now() + PRO_ACCESS_CACHE_MS };
+    return value;
+  } catch (error) {
+    console.warn('[billing] Could not verify Pro access for mode files:', error?.message || error);
+    proAccessCache = { accessToken, value: false, expiresAt: Date.now() + 10_000 };
+    return false;
+  }
 }
 
 function assistantSnapshot() {
@@ -431,7 +655,7 @@ function isAssistantWindow(sender) {
 
 function ensureAssistantSession(options = {}) {
   const current = assistantSnapshot();
-  if (['active', 'capturing', 'thinking', 'responding'].includes(current.status)) {
+  if (['active', 'capturing', 'thinking', 'responding', 'paused'].includes(current.status)) {
     broadcastAssistantState();
     return current;
   }
@@ -453,6 +677,43 @@ function ensureAssistantSession(options = {}) {
     emitAssistantEvent(SESSION_EVENTS.STARTED, { phase: 'active' });
   }
   return active;
+}
+
+function restoreAssistantSessionContext(options = {}) {
+  const restore = options?.restore;
+  if (!restore || typeof restore !== 'object') return assistantSnapshot();
+
+  const messages = Array.isArray(restore.messages)
+    ? restore.messages.slice(-500).map((message, index) => ({
+        id: typeof message?.id === 'string' && message.id.trim() ? message.id.trim() : crypto.randomUUID(),
+        sequence: Number.isFinite(Number(message?.sequence)) ? Number(message.sequence) : index,
+        role: message?.role === 'assistant' || message?.role === 'system' ? message.role : 'user',
+        content: String(message?.content || '').slice(0, 100_000),
+        metadata: message?.metadata && typeof message.metadata === 'object' ? message.metadata : {},
+        createdAt: typeof message?.createdAt === 'string'
+          ? message.createdAt
+          : (typeof message?.created_at === 'string' ? message.created_at : new Date().toISOString()),
+      }))
+    : [];
+  const nextMessageSequence = Math.max(
+    -1,
+    ...messages.map((message) => Number(message.sequence) || 0),
+  ) + 1;
+
+  return assistantSessionManager.patch({
+    ...(typeof restore.title === 'string' && restore.title.trim()
+      ? { title: restore.title.trim().slice(0, 200) }
+      : {}),
+    ...(typeof restore.transcript === 'string'
+      ? { transcript: restore.transcript.slice(-MAX_ASSISTANT_TEXT_CHARS) }
+      : {}),
+    ...(Array.isArray(restore.transcriptSegments)
+      ? { transcriptSegments: restore.transcriptSegments.slice(-500) }
+      : {}),
+    messages,
+    _nextMessageSequence: nextMessageSequence,
+    lastError: null,
+  });
 }
 
 function transitionAssistant(nextStatus, patch = {}) {
@@ -649,10 +910,17 @@ function handleDesktopAuthDeepLink(rawUrl) {
 }
 
 function registerDesktopAuthProtocols() {
+  const target = resolveDesktopProtocolTarget({
+    platform: process.platform,
+    portableExecutableFile: process.env.PORTABLE_EXECUTABLE_FILE,
+    defaultApp: Boolean(process.defaultApp),
+    execPath: process.execPath,
+    appPath: process.argv[1] ? path.resolve(process.argv[1]) : '',
+  });
   for (const protocol of ['heysolvely', 'heysolvely-dev']) {
     try {
-      if (process.defaultApp && process.argv[1]) {
-        app.setAsDefaultProtocolClient(protocol, process.execPath, [path.resolve(process.argv[1])]);
+      if (target.executablePath) {
+        app.setAsDefaultProtocolClient(protocol, target.executablePath, target.args);
       } else {
         app.setAsDefaultProtocolClient(protocol);
       }
@@ -771,6 +1039,7 @@ function showMainWindow() {
   // With the taskbar entry removed the tray is the way back, so make sure a
   // minimized window is actually restored instead of merely focused.
   if (mainWindow.isMinimized()) mainWindow.restore();
+  applyContentProtection(mainWindow, stealthModeEnabled);
   mainWindow.show();
   mainWindow.focus();
 }
@@ -905,6 +1174,8 @@ function createMainWindow({ hideFromSystem: hideChrome = false } = {}) {
   });
 
   win.removeMenu();
+  win.on('maximize', () => win.webContents.send('window:maximized', true));
+  win.on('unmaximize', () => win.webContents.send('window:maximized', false));
   // Any legacy window.open calls from the renderer must leave Electron too.
   // This keeps checkout, pricing, and account pages in the user's default browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -917,6 +1188,14 @@ function createMainWindow({ hideFromSystem: hideChrome = false } = {}) {
     if (quitting) return;
     event.preventDefault();
     win.hide();
+  });
+
+  // Undetectable mode also keeps the dashboard out of screen sharing. DWM
+  // resets window display affinity whenever a window is hidden and shown
+  // again, so re-apply it on each show.
+  applyContentProtection(win, stealthModeEnabled);
+  win.on('show', () => {
+    applyContentProtection(win, stealthModeEnabled);
   });
 
   return win;
@@ -1163,7 +1442,7 @@ ipcMain.on('window:minimize', (e) => BrowserWindow.fromWebContents(e.sender)?.mi
 ipcMain.on('window:close', (e) => BrowserWindow.fromWebContents(e.sender)?.close());
 ipcMain.on('window:set-dashboard-size-locked', (event, locked) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || win !== mainWindow || typeof locked !== 'boolean' || win.isResizable() === !locked) return;
+  if (!win || win !== mainWindow || typeof locked !== 'boolean' || dashboardSizeLockedWindows.has(win) === locked) return;
 
   if (locked) {
     if (win.isMaximized()) win.unmaximize();
@@ -1177,17 +1456,21 @@ ipcMain.on('window:set-dashboard-size-locked', (event, locked) => {
       width,
       height,
     });
+    dashboardSizeLockedWindows.add(win);
+  } else {
+    dashboardSizeLockedWindows.delete(win);
   }
 
-  win.setResizable(!locked);
-  win.setMaximizable(!locked);
   win.setFullScreenable(!locked);
 });
 ipcMain.on('window:toggle-maximize', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  if (!win?.isResizable()) return;
-  if (win.isMaximized()) win.unmaximize();
-  else win.maximize();
+  if (!win?.isMaximizable()) return;
+  if (win.isMaximized()) {
+    win.unmaximize();
+    return;
+  }
+  win.maximize();
 });
 
 /**
@@ -1555,7 +1838,7 @@ function registerOverlayIpc() {
   }));
 
   ipcMain.handle('open:external', async (_e, url) => {
-    if (typeof url === 'string' && (url.startsWith('https:') || url.startsWith('http:'))) {
+    if (typeof url === 'string' && (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:'))) {
       await shell.openExternal(url);
       return true;
     }
@@ -1563,7 +1846,7 @@ function registerOverlayIpc() {
   });
 
   ipcMain.on('open-external-url', async (_e, url) => {
-    if (typeof url === 'string' && (url.startsWith('https:') || url.startsWith('http:'))) {
+    if (typeof url === 'string' && (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:'))) {
       try {
         await shell.openExternal(url);
       } catch (err) {
@@ -1576,19 +1859,132 @@ function registerOverlayIpc() {
     isAssistantWindow(event.sender) ? { source: lectureAudioSource } : null,
   );
   ipcMain.handle('settings:get-response-preferences', (event) =>
-    mainWindow?.webContents === event.sender ? responsePreferences : null,
+    isAssistantWindow(event.sender) ? responsePreferences : null,
   );
+  ipcMain.handle('settings:get-pro-access', async (event) => {
+    if (mainWindow?.webContents !== event.sender) return false;
+    return hasDesktopProAccess();
+  });
+  ipcMain.handle('settings:pick-response-mode-files', async (event, modeId) => {
+    if (mainWindow?.webContents !== event.sender) return { ok: false, error: 'Only the desktop dashboard can add mode files.' };
+    if (typeof modeId !== 'string' || !responsePreferences.modes?.some((mode) => mode.id === modeId)) {
+      return { ok: false, error: 'Choose a valid response mode first.' };
+    }
+    if (!(await hasDesktopProAccess())) {
+      return { ok: false, code: 'pro_required', error: 'Reference files are a Pro feature.' };
+    }
+
+    const mode = responsePreferences.modes.find((item) => item.id === modeId);
+    const existingAttachments = Array.isArray(mode?.attachments) ? mode.attachments : [];
+    const remainingSlots = MAX_RESPONSE_MODE_ATTACHMENTS - existingAttachments.length;
+    if (remainingSlots <= 0) {
+      return { ok: false, error: `A mode can have up to ${MAX_RESPONSE_MODE_ATTACHMENTS} reference files.` };
+    }
+
+    const selection = await dialog.showOpenDialog(mainWindow, {
+      title: 'Add reference files to this mode',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Documents and notes',
+          extensions: [...SUPPORTED_DOCUMENT_EXTENSIONS],
+        },
+      ],
+    });
+    if (selection.canceled || !selection.filePaths.length) return { ok: true, cancelled: true };
+    if (selection.filePaths.length > remainingSlots) {
+      return { ok: false, error: `Choose no more than ${remainingSlots} more file${remainingSlots === 1 ? '' : 's'} for this mode.` };
+    }
+
+    const addedAttachments = [];
+    const errors = [];
+    const savedPaths = [];
+    try {
+      fs.mkdirSync(getResponseModeAttachmentDirectory(), { recursive: true });
+      for (const filePath of selection.filePaths) {
+        const fileName = path.basename(filePath);
+        try {
+          const extracted = extractDocumentText(filePath);
+          const id = crypto.randomUUID();
+          const targetPath = getResponseModeAttachmentPath(modeId, id);
+          if (!targetPath) throw new Error('Could not create a safe reference-file path.');
+          fs.writeFileSync(targetPath, extracted.text, 'utf8');
+          savedPaths.push(targetPath);
+          addedAttachments.push({
+            id,
+            name: fileName.slice(0, MAX_RESPONSE_MODE_ATTACHMENT_NAME_CHARS),
+            extension: extracted.extension,
+            size: extracted.size,
+            characters: extracted.text.length,
+            truncated: extracted.truncated,
+          });
+        } catch (error) {
+          errors.push(`${fileName}: ${error?.message || 'Could not read this file.'}`);
+        }
+      }
+
+      if (!addedAttachments.length) {
+        return { ok: false, error: errors.join(' ') || 'No readable files were selected.' };
+      }
+
+      const nextModes = responsePreferences.modes.map((item) => item.id === modeId
+        ? { ...item, attachments: [...existingAttachments, ...addedAttachments] }
+        : item);
+      const next = updateResponsePreferences(responsePreferences, {
+        modes: nextModes,
+        activeModeId: responsePreferences.activeModeId,
+      });
+      if (!saveSettingsPreference({ responsePreferences: next })) {
+        throw new Error('Could not save the mode reference files.');
+      }
+      responsePreferences = next;
+      return {
+        ok: true,
+        modes: next.modes,
+        activeModeId: next.activeModeId,
+        attachments: addedAttachments,
+        errors,
+      };
+    } catch (error) {
+      for (const savedPath of savedPaths) {
+        try { fs.unlinkSync(savedPath); } catch {}
+      }
+      return { ok: false, error: error?.message || 'Could not save the mode reference files.' };
+    }
+  });
+  ipcMain.handle('settings:remove-response-mode-file', (event, modeId, attachmentId) => {
+    if (mainWindow?.webContents !== event.sender) return { ok: false, error: 'Only the desktop dashboard can remove mode files.' };
+    const mode = responsePreferences.modes?.find((item) => item.id === modeId);
+    if (!mode || !Array.isArray(mode.attachments)) return { ok: false, error: 'Reference file not found.' };
+    if (!mode.attachments.some((attachment) => attachment.id === attachmentId)) {
+      return { ok: false, error: 'Reference file not found.' };
+    }
+    const nextModes = responsePreferences.modes.map((item) => item.id === modeId
+      ? { ...item, attachments: item.attachments.filter((attachment) => attachment.id !== attachmentId) }
+      : item);
+    const next = updateResponsePreferences(responsePreferences, {
+      modes: nextModes,
+      activeModeId: responsePreferences.activeModeId,
+    });
+    if (!saveSettingsPreference({ responsePreferences: next })) {
+      return { ok: false, error: 'Could not save the mode changes.' };
+    }
+    responsePreferences = next;
+    removeResponseModeAttachmentFile(modeId, attachmentId);
+    return { ok: true, modes: next.modes, activeModeId: next.activeModeId };
+  });
   ipcMain.handle('settings:set-response-preferences', (event, values) => {
     const fromDashboard = mainWindow?.webContents === event.sender;
     if (!fromDashboard && overlayWindow?.webContents !== event.sender) return { ok: false };
     if (values?.responseLanguage !== undefined && !isResponseLanguage(values.responseLanguage)) {
       return { ok: false, error: 'Choose a supported response language.' };
     }
-    const incoming = normalizeResponsePreferences(values);
     // The overlay can import its old local settings, but dashboard edits take precedence.
+    // Mode edits always come from the dashboard; the overlay only sends legacy
+    // localStorage values during migration.
     const next = fromDashboard
-      ? { ...responsePreferences, ...incoming }
-      : { ...incoming, ...responsePreferences };
+      ? updateResponsePreferences(responsePreferences, values)
+      : responsePreferences;
     if (Object.keys(next).some((key) => next[key] !== responsePreferences[key])) {
       if (!saveSettingsPreference({ responsePreferences: next })) {
         return { ok: false, error: 'Could not save response preferences.' };
@@ -1714,7 +2110,9 @@ function registerOverlayIpc() {
     }
 
     const accessToken = desktopAuthSession?.access_token;
-    const publishableKey = typeof request.publishableKey === 'string' ? request.publishableKey.trim() : '';
+    const publishableKey = typeof request.publishableKey === 'string' && request.publishableKey.trim()
+      ? request.publishableKey.trim()
+      : desktopSupabaseConfig?.publishableKey || '';
     if (!accessToken || !publishableKey) {
       return { ok: false, error: 'Sign in to use HeySolvely.', message: 'Sign in to use HeySolvely.', requestId };
     }
@@ -1734,12 +2132,18 @@ function registerOverlayIpc() {
     const requestContext = Array.isArray(request.messages)
       ? request.messages.slice(-20).map((message) => `${message.role || 'user'}: ${String(message.content || '')}`).join('\n')
       : '';
+    const activeResponseMode = responsePreferences.modes?.find((mode) => mode.id === responsePreferences.activeModeId)
+      || responsePreferences.modes?.[0];
+    const modeReferenceContext = source === 'overlay'
+      ? readResponseModeReferenceContext(activeResponseMode)
+      : '';
     const preparedPrompt = buildOverlayPrompt({
       ...request,
       ...(source === 'overlay' ? responsePreferences : {}),
       responseLanguage: responsePreferences.responseLanguage ?? 'auto',
       text,
       transcriptData: [request.transcriptData, requestContext].filter(Boolean).join('\n').slice(-MAX_ASSISTANT_TEXT_CHARS),
+      referenceContext: modeReferenceContext,
     });
     if (process.env.DEBUG_OVERLAY_PROMPTS === '1') {
       console.debug('[assistant] prompt prepared', {
@@ -1827,7 +2231,7 @@ function registerOverlayIpc() {
 
   ipcMain.handle(SESSION_COMMANDS.START, (event, options = {}) => {
     if (!isAssistantWindow(event.sender)) return { ok: false, error: 'Unauthorized assistant session request.' };
-    const snapshot = ensureAssistantSession(options);
+    ensureAssistantSession(options);
     return { ok: true, snapshot };
   });
 
@@ -1843,8 +2247,23 @@ function registerOverlayIpc() {
 
   ipcMain.handle(SESSION_COMMANDS.RESUME, (event, options = {}) => {
     if (!isAssistantWindow(event.sender)) return { ok: false, error: 'Unauthorized assistant session request.' };
+
+    const current = assistantSnapshot();
+    const requestedIds = [options?.sessionId, options?.clientSessionId]
+      .filter((value) => typeof value === 'string' && value.trim());
+    const matchesCurrent = requestedIds.length === 0 || requestedIds.some((value) => (
+      value === current.id || value === current.clientSessionId
+    ));
+    if (
+      ['active', 'capturing', 'thinking', 'responding', 'paused'].includes(current.status) &&
+      !matchesCurrent
+    ) {
+      return { ok: false, error: 'Stop the current session before resuming another session.', snapshot: current };
+    }
+
     const snapshot = ensureAssistantSession(options);
-    const resumed = snapshot.status === 'active' ? snapshot : assistantSessionManager.resume();
+    const restored = restoreAssistantSessionContext(options);
+    const resumed = restored.status === 'active' ? restored : assistantSessionManager.resume();
     emitAssistantEvent(SESSION_EVENTS.RESUMED);
     return { ok: true, snapshot: resumed };
   });

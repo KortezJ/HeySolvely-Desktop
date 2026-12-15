@@ -61,7 +61,6 @@ export const MicIcon: React.FC<IconProps> = ({ size = 18, color = '#F7F7F7' }) =
 
 export const CopyIcon: React.FC<IconProps> = ({ size = 18, color = 'currentColor' }) => (
   <svg width={size} height={size} viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-    <title>clipboard</title>
     <g>
       <rect x="4" y="4" width="12" height="13" rx="3" ry="3" fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
       <rect x="8" y="3" width="4" height="2" rx=".25" ry=".25" fill={color} stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
@@ -111,7 +110,6 @@ export const ChevronLeftIcon: React.FC<IconProps> = ({ size = 18, color = 'curre
 
 export const ArrowLeftIcon: React.FC<IconProps> = ({ size = 20, color = 'currentColor' }) => (
   <svg width={size} height={size} viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-    <title>arrow-left</title>
     <g fill={color}>
       <line x1="17" y1="10" x2="3" y2="10" fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
       <polyline points="8 5 3 10 8 15" fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
@@ -291,7 +289,6 @@ export const CircleQuestionIcon: React.FC<IconProps> = ({ size = 20, color = '#F
 
 export const CheckCircleIcon: React.FC<IconProps> = ({ size = 18, color = 'currentColor' }) => (
   <svg width={size} height={size} viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-    <title>check-2</title>
     <g>
       <polyline points="6.5 10.5 8.75 13 13.5 7" fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
     </g>
@@ -417,7 +414,6 @@ export const CreditCardIcon: React.FC<IconProps> = ({ size = 18, color = 'curren
 
 export const KeyboardIcon: React.FC<IconProps> = ({ size = 18, color = 'currentColor' }) => (
   <svg width={size} height={size} viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-    <title>keyboard</title>
     <g fill={color}>
       <path d="M15.25,4H2.75c-1.517,0-2.75,1.233-2.75,2.75v4.5c0,1.517,1.233,2.75,2.75,2.75H15.25c1.517,0,2.75-1.233,2.75-2.75V6.75c0-1.517-1.233-2.75-2.75-2.75Zm-7,3.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5Zm-2.75,0c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5Zm-1,3c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5Zm0-2.5c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5Zm7.25,3H6.25c-.414,0-.75-.336-.75-.75s.336-.75,.75-.75h5.5c.414,0,.75,.336,.75,.75s-.336,.75-.75,.75Zm.75-3c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5Zm2.5,2.5c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5Zm0-2.5c0,.276-.224,.5-.5,.5h-.5c-.276,0-.5-.224-.5-.5v-.5c0-.276,.224-.5,.5-.5h.5c.276,0,.5,.224,.5,.5v.5Z" />
     </g>
@@ -618,15 +614,13 @@ export const PowerIcon: React.FC<IconProps> = ({ size = 18, color = 'currentColo
 export type BoltIconProps = React.SVGProps<SVGSVGElement> & {
   secondaryfill?: string;
   strokewidth?: number;
-  title?: string;
   size?: number;
   color?: string;
 };
 
-export function BoltFilled({ title = 'badge 13', size = 18, color = '#F7F7F7', ...props }: BoltIconProps) {
+export function BoltFilled({ size = 18, color = '#F7F7F7', ...props }: BoltIconProps) {
   return (
     <svg height={size} width={size} viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <title>{title}</title>
       <g fill={color}>
         <polygon
           fill={color}

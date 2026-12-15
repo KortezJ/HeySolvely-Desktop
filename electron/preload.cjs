@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('app', {
     if (typeof url !== 'string') return Promise.resolve(false);
     try {
       const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol)) return Promise.resolve(false);
+      if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol)) return Promise.resolve(false);
       return ipcRenderer.invoke('open:external', parsed.toString());
     } catch {
       return Promise.resolve(false);
@@ -122,6 +122,9 @@ contextBridge.exposeInMainWorld('app', {
     openRelease: () => ipcRenderer.invoke('settings:open-release'),
     getResponsePreferences: () => ipcRenderer.invoke('settings:get-response-preferences'),
     setResponsePreferences: (preferences) => ipcRenderer.invoke('settings:set-response-preferences', preferences),
+    getProAccess: () => ipcRenderer.invoke('settings:get-pro-access'),
+    pickResponseModeFiles: (modeId) => ipcRenderer.invoke('settings:pick-response-mode-files', modeId),
+    removeResponseModeFile: (modeId, attachmentId) => ipcRenderer.invoke('settings:remove-response-mode-file', modeId, attachmentId),
     getHardwareAcceleration: () => ipcRenderer.invoke('settings:get-hardware-acceleration'),
     setHardwareAcceleration: (enabled) => ipcRenderer.invoke('settings:set-hardware-acceleration', Boolean(enabled)),
     getAutoLaunch: () => ipcRenderer.invoke('settings:get-auto-launch'),

@@ -10,6 +10,7 @@ import '@fontsource/open-runde/500.css';
 import '@fontsource/open-runde/600.css';
 import '@fontsource/open-runde/700.css';
 import './styles.css';
+import '../shared/scrollbars.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

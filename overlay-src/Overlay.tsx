@@ -189,7 +189,7 @@ const CodeBlock: React.FC<{ code: string }> = ({ code }) => {
           transition: 'all 0.2s ease',
           zIndex: 10
         }}
-        title="Copy code"
+        aria-label="Copy code"
       >
         {isCopied ? <CheckCircleIcon size={14} color="#fff" /> : <CopyIcon size={14} />}
       </button>
@@ -662,10 +662,10 @@ function TranscriptionPlayback({ listening, paused, onTogglePause, onStop }: {
       role="group"
       aria-label="Transcription controls"
     >
-      <button type="button" onClick={onTogglePause} aria-label={label} title={label}>
+      <button type="button" onClick={onTogglePause} aria-label={label}>
         <PlaybackIcon size={13} />
       </button>
-      <button type="button" onClick={onStop} disabled={!listening && !paused} aria-label="Stop transcription" title="Stop transcription">
+      <button type="button" onClick={onStop} disabled={!listening && !paused} aria-label="Stop transcription">
         <StopIcon size={13} />
       </button>
     </div>
@@ -2431,10 +2431,7 @@ const Overlay: React.FC = () => {
     />
   );
   const autoScanIndicator = isAutoScanEnabled && isCardVisible && (
-    <div
-      style={styles.autoScanHeaderIndicator}
-      title={`Auto answer scan active: ${isAutoScanningNow ? 'Analyzing screen…' : `next check in ${autoScanCountdown}s`}`}
-    >
+    <div style={styles.autoScanHeaderIndicator}>
       <BoltFilled size={12} color="#38bdf8" />
       <span style={styles.autoScanHeaderTimer}>
         {isAutoScanningNow ? 'Scanning…' : `${autoScanCountdown}s`}
@@ -2501,7 +2498,6 @@ const Overlay: React.FC = () => {
               setShowSettings(!showSettings);
             }}
             style={{ ...styles.homeBtn, ...({ WebkitAppRegion: 'no-drag' } as any) }}
-            title="Overlay Settings"
             aria-label="Overlay Settings"
             tabIndex={showSettings ? -1 : 0}
             onMouseEnter={(e) => {
@@ -2566,7 +2562,6 @@ const Overlay: React.FC = () => {
                   onClick={handleCopyTranscript}
                   disabled={!hasTranscriptText}
                   aria-label="Copy all transcript text"
-                  title="Copy full transcript"
                 >
                   <span className="overlay-transcript-copy-state" aria-hidden="true">
                     <CopyIcon size={14} />
@@ -2589,7 +2584,7 @@ const Overlay: React.FC = () => {
             <button
               onClick={() => setIsCardVisible(!isCardVisible)}
               style={{ ...styles.controlBtn, color: '#aaa', ...({ WebkitAppRegion: 'no-drag' } as any) }}
-              title={isCardVisible ? "Collapse" : "Expand"}
+              aria-label={isCardVisible ? 'Collapse overlay' : 'Expand overlay'}
               tabIndex={showSettings ? -1 : 0}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#fff';
@@ -2612,7 +2607,7 @@ const Overlay: React.FC = () => {
             <button
               onClick={handleClose}
               style={{ ...styles.controlBtn, color: '#aaa', ...({ WebkitAppRegion: 'no-drag' } as any) }}
-              title="Close"
+              aria-label="Close overlay"
               tabIndex={showSettings ? -1 : 0}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#ff5252';
@@ -2817,7 +2812,7 @@ const Overlay: React.FC = () => {
                           onMouseLeave={(e) => {
                             if (copiedIndex !== i) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.4)';
                           }}
-                          title="Copy message"
+                          aria-label="Copy message"
                         >
                           {copiedIndex === i ? (
                             <span style={{ display: 'flex', animation: 'bounce 0.3s ease-out' }}>
@@ -3074,7 +3069,6 @@ const Overlay: React.FC = () => {
                         type="button"
                         aria-label="More options"
                         aria-expanded={showInputMenu}
-                        title="More options"
                         onMouseDown={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -3165,7 +3159,6 @@ const Overlay: React.FC = () => {
                         type="button"
                         onClick={isThinking ? cancelActiveAi : handleSend}
                         aria-label={isThinking ? 'Cancel AI response' : 'Send message'}
-                        title={isThinking ? 'Cancel response' : 'Send message'}
                         style={{
                           ...styles.sendBtn,
                           ...chatSendButtonStyles,
@@ -3303,7 +3296,7 @@ const Overlay: React.FC = () => {
                             onMouseLeave={(e) => {
                               if (copiedTranscriptIndex !== i) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.4)';
                             }}
-                            title="Copy segment"
+                            aria-label="Copy segment"
                           >
                             {copiedTranscriptIndex === i ? (
                               <span style={{ display: 'flex', animation: 'bounce 0.3s ease-out' }}>
@@ -3495,7 +3488,7 @@ const Overlay: React.FC = () => {
                   onClick={() => {
                     setAutoScanIntervalSec((prev) => (prev >= 50 ? 10 : prev + 10));
                   }}
-                  title="Click to cycle timer between 10s and 50s"
+                  aria-label="Cycle auto-scan timer between 10 and 50 seconds"
                 >
                   {autoScanIntervalSec}s
                 </button>
@@ -3510,7 +3503,7 @@ const Overlay: React.FC = () => {
                       ...styles.dotsMenuTimerPill,
                       ...(autoScanIntervalSec === sec ? styles.dotsMenuTimerPillActive : {}),
                     }}
-                    title={`Set timer to ${sec} seconds`}
+                    aria-label={`Set timer to ${sec} seconds`}
                   >
                     {sec}s
                   </button>

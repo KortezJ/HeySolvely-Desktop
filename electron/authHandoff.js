@@ -6,6 +6,22 @@ export function createDesktopAuthPkcePair() {
   return { verifier, challenge };
 }
 
+export function resolveDesktopProtocolTarget({
+  platform = process.platform,
+  portableExecutableFile = '',
+  defaultApp = false,
+  execPath = '',
+  appPath = '',
+} = {}) {
+  // electron-builder's portable launcher extracts the app to a temporary folder
+  // and deletes it on exit. Register the outer portable exe instead so the
+  // heysolvely:// handler survives restarts and still forwards its arguments.
+  const portable = platform === 'win32' ? String(portableExecutableFile || '').trim() : '';
+  if (portable) return { executablePath: portable, args: [] };
+  if (defaultApp && appPath) return { executablePath: execPath, args: [appPath] };
+  return { executablePath: null, args: [] };
+}
+
 export function parseDesktopAuthCode(rawUrl) {
   if (typeof rawUrl !== 'string') return null;
   try {

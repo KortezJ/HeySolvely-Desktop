@@ -1,22 +1,25 @@
+@import "../../shared/onboarding-background.css";
+
 .onboarding-root {
   --sign-in-focus: #153354;
   --sign-in-ink: #0d111b;
+  --scrollbar-ink: var(--sign-in-ink);
   --sign-in-headline-ink: #19191d;
   --sign-in-muted: #26354a;
-  --sign-in-main-font: "Manrope", sans-serif;
-  --onboarding-footer-color: #dde2ee;
+  --sign-in-subtitle: #52617a;
+  --sign-in-main-font: "Inter", sans-serif;
   box-sizing: border-box;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 1fr);
   width: 100%;
   height: 100%;
   min-width: 0;
   overflow: auto;
-  background-color: #fff;
+  background-color: var(--onboarding-background);
   color: var(--sign-in-ink);
-  font-family: "Geist", sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 600;
 }
 
@@ -33,6 +36,33 @@
 .onboarding-window-controls {
   display: flex;
   -webkit-app-region: no-drag;
+}
+
+.onboarding-language-icon {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  gap: 6px;
+  margin-inline: 8px auto;
+  color: var(--sign-in-muted);
+  -webkit-app-region: no-drag;
+}
+
+.onboarding-language-icon svg {
+  flex: none;
+  color: color-mix(in srgb, var(--sign-in-subtitle) 83%, white);
+}
+
+.onboarding-language-icon select {
+  max-width: min(155px, 32vw);
+  min-height: 26px;
+  padding-inline: 8px;
+  border: 1px solid rgba(25, 25, 29, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.6);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .onboarding-window-controls button {
@@ -100,10 +130,35 @@
 
 .onboarding-intro {
   margin: 12px 0 32px;
-  color: #52617a;
+  color: var(--sign-in-subtitle);
   font-family: var(--sign-in-main-font);
   font-size: clamp(15px, 1.8vw, 18px);
   line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-form .btn-primary {
+    position: relative;
+  }
+
+  .onboarding-form .btn-primary:enabled:not(:active, :focus-visible)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: onboarding-sign-in-pulse 2.8s ease-out infinite;
+  }
+}
+
+@keyframes onboarding-sign-in-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(45 159 232 / 0.36);
+  }
+
+  65%, 100% {
+    box-shadow: 0 0 0 9px rgb(45 159 232 / 0);
+  }
 }
 
 .onboarding-preview-divider {
@@ -179,6 +234,7 @@
   box-sizing: border-box;
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-row: 3;
   align-self: end;
   justify-items: center;
@@ -194,16 +250,18 @@
   inset: auto 0 100%;
   z-index: -1;
   height: clamp(144px, 34vh, 260px);
-  background: linear-gradient(180deg, transparent, var(--onboarding-footer-color));
+  background: var(--onboarding-footer-fade);
   pointer-events: none;
 }
 
 .onboarding-consent {
-  max-width: 34ch;
+  width: min(100%, 44ch);
   margin: 0;
+  padding-block: 3px 5px;
   color: var(--sign-in-muted);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 24px;
+  text-wrap: pretty;
 }
 
 .onboarding-consent a {
@@ -211,7 +269,6 @@
   font-weight: 700;
   text-decoration: none;
   transition: color 150ms ease;
-  white-space: nowrap;
 }
 
 .onboarding-consent a:hover {
@@ -257,7 +314,6 @@
   .onboarding-school-logos {
     overflow-x: auto;
     mask-image: none;
-    scrollbar-width: thin;
   }
 
   .onboarding-school-track {

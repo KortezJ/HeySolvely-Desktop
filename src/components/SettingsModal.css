@@ -1,17 +1,19 @@
-.settings-content {
-  --settings-surface: #1c1c1e;
+.dashboard-root {
+  --settings-surface: #232323;
   --settings-border: rgba(255, 255, 255, 0.09);
   --settings-muted: #a1a1aa;
-  --settings-control-bg: #262629;
+  --settings-control-bg: #2c2c2c;
   --settings-radius: 10px;
+}
+
+.settings-content {
 
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: var(--canvas-content-top) var(--canvas-content-inset) 28px;
-  background: var(--canvas-bg);
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  background: var(--middle-canvas-bg);
   box-sizing: border-box;
 }
 
@@ -193,12 +195,182 @@
   color: var(--settings-muted);
 }
 
+.settings-text-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--settings-border);
+  border-radius: 7px;
+  background: var(--settings-control-bg);
+  color: var(--text);
+  font: 500 var(--dashboard-control-size)/1.4 var(--font-body);
+}
+
+.settings-text-input:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.settings-modes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+}
+
+.settings-mode-item {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-mode-select,
+.settings-mode-remove {
+  border: 1px solid var(--settings-border);
+  border-radius: 7px;
+  background: var(--settings-control-bg);
+  color: var(--text);
+  font: 500 var(--dashboard-control-size)/1.35 var(--font-body);
+  cursor: pointer;
+}
+
+.settings-mode-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.settings-mode-select:hover,
+.settings-mode-remove:hover,
+.settings-mode-item.is-active .settings-mode-select {
+  border-color: rgba(96, 185, 244, 0.55);
+  background: rgba(0, 119, 194, 0.16);
+}
+
+.settings-mode-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-mode-status {
+  flex: 0 0 auto;
+  color: var(--settings-muted);
+  font-size: var(--dashboard-label-size);
+}
+
+.settings-mode-item.is-active .settings-mode-status {
+  color: #9bd8ff;
+}
+
+.settings-mode-remove {
+  flex: 0 0 auto;
+  padding: 0 10px;
+  color: #fda4af;
+}
+
+.settings-mode-add {
+  align-self: flex-start;
+}
+
+.settings-mode-files {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+}
+
+.settings-mode-files-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-mode-files-add {
+  min-width: 116px;
+}
+
+.settings-mode-files-add:disabled,
+.settings-mode-file-remove:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.settings-mode-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-mode-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--settings-border);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.settings-mode-file-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.settings-mode-file-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--dashboard-control-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-mode-file-meta,
+.settings-mode-files-note {
+  color: var(--settings-muted);
+  font-size: var(--dashboard-label-size);
+  line-height: 1.4;
+}
+
+.settings-mode-file-remove {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #fda4af;
+  cursor: pointer;
+  font: 600 var(--dashboard-label-size)/1.3 var(--font-body);
+}
+
+.settings-mode-file-remove:hover {
+  color: #fecdd3;
+}
+
+.settings-mode-files-note {
+  margin: 0;
+}
+
 .support-dialog {
   width: min(440px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   padding: 22px;
   border: 1px solid var(--settings-border);
   border-radius: var(--settings-radius);
+  background: var(--settings-surface);
   color: var(--text);
 }
 
@@ -448,7 +620,6 @@
   min-height: clamp(182px, 39vh, 268px);
   padding: 22px;
   border-radius: 16px;
-  background: linear-gradient(160deg, #2e3039, #1e2027 82%);
 }
 
 .billing-plan-card.is-recurring {

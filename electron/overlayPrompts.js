@@ -11,6 +11,7 @@
 import { getResponseLanguageName } from '../shared/responseLanguages.js';
 
 const MAX_CONTEXT_CHARS = 12_000;
+const MAX_REFERENCE_CONTEXT_CHARS = 60_000;
 export const MAX_CUSTOM_INSTRUCTIONS_CHARS = 1_200;
 
 function cleanContext(value, max = MAX_CONTEXT_CHARS) {
@@ -99,10 +100,11 @@ function responseStylePrompt(style) {
   return RESPONSE_STYLE_PROMPTS[isOverlayResponseStyle(style) ? style : 'adaptive'];
 }
 
-function buildContextSection({ text, imageBase64, transcriptData, autoScan = false }) {
+function buildContextSection({ text, imageBase64, transcriptData, referenceContext = '', autoScan = false }) {
   const sections = [];
   const userText = cleanContext(text);
   const transcript = cleanContext(transcriptData);
+  const references = cleanContext(referenceContext, MAX_REFERENCE_CONTEXT_CHARS);
 
   if (autoScan) {
     sections.push(
@@ -124,6 +126,12 @@ function buildContextSection({ text, imageBase64, transcriptData, autoScan = fal
     sections.push(`<lecture_or_audio_context>\n${transcript}\n</lecture_or_audio_context>`);
   }
 
+  if (references) {
+    sections.push(
+      `<mode_reference_files>\n${references}\n</mode_reference_files>`,
+    );
+  }
+
   return sections.join('\n\n');
 }
 
@@ -138,6 +146,7 @@ export function buildOverlayPrompt({
   isAnswerOnly = false,
   responseStyle = 'adaptive',
   customInstructions = '',
+  referenceContext = '',
   responseLanguage = 'auto',
   autoScan = false,
 } = {}) {
@@ -163,7 +172,13 @@ export function buildOverlayPrompt({
       isAnswerOnly ? ANSWER_ONLY_MODE_PROMPT : '',
       `${languagePrompt} Use that language for any headings and clarification text. Keep the exact machine tokens NO_NEW_QUESTION and NEEDS_CLARIFICATION: when required by the response mode.`,
     ].filter(Boolean).join('\n\n'),
-    user: buildContextSection({ text, imageBase64, transcriptData, autoScan: Boolean(autoScan) }),
+    user: buildContextSection({
+      text,
+      imageBase64,
+      transcriptData,
+      referenceContext,
+      autoScan: Boolean(autoScan),
+    }),
     hasImage: Boolean(imageBase64),
     hasTranscript: Boolean(cleanContext(transcriptData)),
     responseStyle: isOverlayResponseStyle(responseStyle) ? responseStyle : 'adaptive',
