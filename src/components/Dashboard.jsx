@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import SettingsModal from './SettingsModal.jsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import SettingsPane, { ContactSupportDialog, SettingsNavigation } from './SettingsModal.jsx';
+import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
 import {
   deleteAssistantSession,
   getAssistantSession,
@@ -12,43 +13,36 @@ import {
 } from '../lib/assistantSessions.js';
 import './Dashboard.css';
 
-function ArrowLeft({ size = 18, color = 'currentColor', strokeWidth = 2, ...props }) {
+function ArrowDoorIn() {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" {...props}>
-      <g stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-        <line x1="17" y1="10" x2="3" y2="10" />
-        <polyline points="8 5 3 10 8 15" />
+    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path
+        d="m17,6c0-1.195-.703-2.217-1.714-2.7l-2.993,2.993c-.188.188-.293.442-.293.707v6c0,.265.105.52.293.707l2.993,2.993c1.011-.483,1.714-1.505,1.714-2.7V6Z"
+        fill="currentColor"
+      />
+      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m7.563,15.738c.544.761,1.43,1.262,2.437,1.262h4c1.657,0,3-1.343,3-3V6c0-1.657-1.343-3-3-3h-4c-1.009,0-1.898.502-2.441,1.267" />
+        <line x1="9" y1="10" x2="3" y2="10" />
+        <polyline points="6.25 12.5 9 10 6.25 7.5" />
       </g>
     </svg>
   );
 }
 
-function ArrowRight({ size = 18, color = 'currentColor', strokeWidth = 2, ...props }) {
+function HomeIcon() {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" {...props}>
-      <g stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-        <line x1="3" y1="10" x2="17" y2="10" />
-        <polyline points="12 15 17 10 12 5" />
-      </g>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      <path d="M9 21v-7h6v7" />
     </svg>
   );
 }
 
-function UserFilled({ title = 'Profile', size = 16, color = 'currentColor', ...props }) {
+function SearchIcon() {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <title>{title}</title>
-      <g fill={color}>
-        <circle cx="10" cy="5.5" fill={color} r="2.5" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-        <path
-          d="m14.664,16.455c.947-.221,1.469-1.303.991-2.15-1.114-1.973-3.227-3.305-5.655-3.305s-4.541,1.332-5.655,3.305c-.478.847.044,1.929.991,2.15,3.11.727,6.219.727,9.329,0Z"
-          fill={color}
-          stroke={color}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-        />
-      </g>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="5.5" />
+      <path d="m15 15 4 4" />
     </svg>
   );
 }
@@ -196,6 +190,7 @@ function MeetingDetail({
           <div className="meeting-content-scroll">
             <textarea
               className="meeting-notes"
+              dir="auto"
               value={notes}
               onChange={(event) => onNotesChange(event.target.value)}
               placeholder="No summary yet. Regenerate a summary after recording a transcript."
@@ -207,7 +202,7 @@ function MeetingDetail({
         {activeTab === 'transcript' && (
           <div className="meeting-tab-placeholder meeting-content-scroll">
             {session.transcript?.trim() ? (
-              <pre className="meeting-transcript-text">{session.transcript}</pre>
+              <pre className="meeting-transcript-text" dir="auto">{session.transcript}</pre>
             ) : (
               <p>No transcript is available for this session yet.</p>
             )}
@@ -286,7 +281,6 @@ function displaySessionFromSnapshot(snapshot) {
 }
 
 export default function Dashboard({ onStart, starting = false, onSignOut, userSession }) {
-  const [maximized, setMaximized] = useState(false);
   const [detectable, setDetectable] = useState(false);
   const [restartRequired, setRestartRequired] = useState(false);
   const [trayAvailable, setTrayAvailable] = useState(true);
@@ -294,27 +288,24 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   const [relaunching, setRelaunching] = useState(false);
   const [sessionInProgress, setSessionInProgress] = useState(false);
   const [sessionStatus, setSessionStatus] = useState('idle');
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchButtonRef = useRef(null);
   const [sessionGroups, setSessionGroups] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState('');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [selectedSession, setSelectedSession] = useState(null);
+  const sessionDetailRequest = useRef(0);
   const [meetingTab, setMeetingTab] = useState('summary');
   const [meetingNotes, setMeetingNotes] = useState('');
   const [meetingQuestion, setMeetingQuestion] = useState('');
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   const [isQuestionLoading, setIsQuestionLoading] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState(null);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
   const win = window.app?.win;
-
-  useEffect(() => {
-    const unsub = win?.onMaximizedChange?.(setMaximized);
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, [win]);
 
   useEffect(() => {
     void (async () => {
@@ -416,7 +407,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       setSessionsError(
         navigator.onLine === false
           ? 'You appear to be offline. Local session recovery is still available.'
-          : (error?.message || 'Your saved sessions could not be loaded.'),
+          : 'Your saved sessions could not be loaded. You can try again in a moment.',
       );
       // A local Electron snapshot is still useful while offline or before a
       // migration has been applied.
@@ -461,12 +452,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, [mergeSession, refreshSessions, userId]);
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    void refreshSessions();
-    setTimeout(() => setIsRefreshing(false), 650);
-  };
 
   const handleToggleDetectable = () => {
     const previousDetectable = detectable;
@@ -534,11 +519,21 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     }
   };
 
+  const closeSearch = () => {
+    setIsSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const handleBackToSessions = () => {
+    sessionDetailRequest.current += 1;
+    setSelectedSessionId(null);
+    setSelectedSession(null);
+    setMeetingTab('summary');
+    setMeetingQuestion('');
+  };
+
   const handleDeleteSession = async (sessionId) => {
-    if (selectedSessionId === sessionId) {
-      setSelectedSessionId(null);
-      setSelectedSession(null);
-    }
+    if (selectedSessionId === sessionId) handleBackToSessions();
     setSessionGroups((prev) =>
       prev
         .map((group) => ({
@@ -555,23 +550,18 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   };
 
   const handleOpenSession = async (session) => {
+    closeSearch();
+    const requestId = ++sessionDetailRequest.current;
     setSelectedSessionId(session.id);
     setSelectedSession(session);
     setMeetingTab('summary');
     setMeetingNotes(session.summary || '');
     setMeetingQuestion('');
     const detail = await getAssistantSession(session.id, userId);
-    if (detail.data) {
+    if (requestId === sessionDetailRequest.current && detail.data) {
       setSelectedSession(detail.data);
       setMeetingNotes(detail.data.summary || '');
     }
-  };
-
-  const handleBackToSessions = () => {
-    setSelectedSessionId(null);
-    setSelectedSession(null);
-    setMeetingTab('summary');
-    setMeetingQuestion('');
   };
 
   const selectedSessionGroup = sessionGroups.find((group) =>
@@ -657,103 +647,151 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     }
   };
 
+  const query = searchQuery.trim().toLowerCase();
   const filteredGroups = sessionGroups
     .map((group) => ({
       ...group,
       sessions: group.sessions.filter((s) =>
-        s.title.toLowerCase().includes(searchQuery.trim().toLowerCase())
+        s.title.toLowerCase().includes(query)
       ),
     }))
     .filter((group) => group.sessions.length > 0);
+  const closeSettings = useCallback(() => setSettingsTab(null), []);
+
+  const handleToggleSearch = () => {
+    if (isSearchOpen) {
+      closeSearch();
+      return;
+    }
+    closeSettings();
+    handleBackToSessions();
+    setIsSearchOpen(true);
+  };
 
   return (
-    <main className="dashboard-root" aria-label="Dashboard">
-      {/* Top window bar with drag region & window control buttons */}
-      <div className="dashboard-topbar">
-        <div className="dashboard-topbar-left">
-          <div className="dashboard-nav-arrows">
-            <button
-              type="button"
-              className={`topbar-nav-btn ${selectedSession ? '' : 'is-disabled'}`}
-              aria-label="Back"
-              title="Back"
-              onClick={handleBackToSessions}
-            >
-              <ArrowLeft />
-            </button>
-            <button
-              type="button"
-              className="topbar-nav-btn is-disabled"
-              aria-label="Forward"
-              title="Forward"
-            >
-              <ArrowRight />
-            </button>
-          </div>
-        </div>
-
-        <div className="dashboard-topbar-right">
-          <button
-            type="button"
-            className="topbar-profile-btn"
-            aria-label="Settings and Profile"
-            title="Settings & Profile"
-            onClick={() => setIsSettingsOpen(true)}
-          >
-            <UserFilled />
-          </button>
-
-          <div className="dashboard-win-controls" role="group" aria-label="Window controls">
-            <button
-              type="button"
-              className="win-btn win-btn-minimize"
-              aria-label="Minimize"
-              title="Minimize"
-              onClick={() => win?.minimize()}
-            >
-              <svg width="11" height="1" viewBox="0 0 11 1" fill="currentColor">
-                <rect width="11" height="1" rx="0.5" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="win-btn win-btn-maximize"
-              aria-label={maximized ? 'Restore' : 'Maximize'}
-              title={maximized ? 'Restore' : 'Maximize'}
-              onClick={() => win?.toggleMaximize()}
-            >
-              {maximized ? (
-                <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.1">
-                  <path d="M3.5 1.5h6v6M1.5 3.5h6v6h-6z" />
-                </svg>
-              ) : (
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.1">
-                  <rect x="0.55" y="0.55" width="8.9" height="8.9" rx="1" />
-                </svg>
-              )}
-            </button>
-            <button
-              type="button"
-              className="win-btn win-btn-close"
-              aria-label="Close"
-              title="Close"
-              onClick={() => win?.close()}
-            >
-              <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2">
-                <path d="M1 1l8 8M9 1L1 9" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Floating card canvas brought right up near the top bar / action buttons */}
+    <main className={`dashboard-root${isSidebarOpen ? ' is-sidebar-open' : ''}`} aria-label="Dashboard">
       <div className="dashboard-canvas-wrap">
-        <section
-          className={`dashboard-canvas ${!detectable && !selectedSession ? 'is-undetectable' : ''} ${selectedSession ? 'meeting-detail-canvas' : ''}`}
-          aria-label={selectedSession ? 'Lecture breakdown' : 'Main canvas'}
+        <nav
+          id="dashboard-sidebar"
+          className="dashboard-sidebar"
+          aria-label="Dashboard navigation"
+          inert={!isSidebarOpen}
         >
-        {selectedSession ? (
+          <div className="dashboard-sidebar-inner">
+            <button
+              type="button"
+              className="dashboard-sidebar-link"
+              aria-current={selectedSession || settingsTab ? undefined : 'page'}
+              onClick={() => {
+                closeSearch();
+                closeSettings();
+                handleBackToSessions();
+              }}
+            >
+              <HomeIcon />
+              <span className="dashboard-sidebar-label">Home</span>
+            </button>
+
+            <SettingsNavigation
+              activeTab={settingsTab}
+              onContactSupport={() => setIsSupportOpen(true)}
+              onTabChange={(tab) => {
+                closeSearch();
+                setSettingsTab(tab);
+              }}
+              onSignOut={() => {
+                closeSettings();
+                onSignOut?.();
+              }}
+            />
+          </div>
+        </nav>
+        <section
+          className={`dashboard-canvas ${!settingsTab && !detectable && !selectedSession ? 'is-undetectable' : ''} ${!settingsTab && selectedSession ? 'meeting-detail-canvas' : ''}`}
+          aria-label={settingsTab ? 'Dashboard settings' : selectedSession ? 'Lecture breakdown' : 'Main canvas'}
+        >
+          <div className="dashboard-topbar">
+            <div className="dashboard-navigation-controls">
+              <button
+                type="button"
+                className="topbar-sidebar-toggle"
+                aria-label={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
+                title={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
+                aria-controls="dashboard-sidebar"
+                aria-expanded={isSidebarOpen}
+                onClick={() => setIsSidebarOpen((open) => !open)}
+              >
+                <ArrowDoorIn />
+              </button>
+              <button
+                ref={searchButtonRef}
+                type="button"
+                aria-label={isSearchOpen ? 'Close session search' : 'Search sessions'}
+                title={isSearchOpen ? 'Close session search' : 'Search sessions'}
+                aria-expanded={isSearchOpen}
+                aria-controls={isSearchOpen ? 'dashboard-session-search' : undefined}
+                onClick={handleToggleSearch}
+              >
+                <SearchIcon />
+              </button>
+              {isSearchOpen && (
+                <div id="dashboard-session-search" className="dashboard-search" role="search" aria-label="Session history">
+                  <input
+                    type="search"
+                    aria-label="Search saved sessions"
+                    placeholder="Search sessions…"
+                    autoFocus
+                    dir="auto"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeSearch();
+                      searchButtonRef.current?.focus();
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="dashboard-win-controls" role="group" aria-label="Window controls">
+              <button
+                type="button"
+                className="win-btn win-btn-minimize"
+                aria-label="Minimize"
+                title="Minimize"
+                onClick={() => win?.minimize()}
+              >
+                <svg width="11" height="1" viewBox="0 0 11 1" fill="currentColor">
+                  <rect width="11" height="1" rx="0.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="win-btn win-btn-close"
+                aria-label="Close"
+                title="Close"
+                onClick={() => win?.close()}
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2">
+                  <path d="M1 1l8 8M9 1L1 9" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        <SettingsPane
+          activeTab={settingsTab}
+          onClose={closeSettings}
+          session={userSession}
+          detectable={detectable}
+          onToggleDetectable={handleToggleDetectable}
+          trayAvailable={trayAvailable}
+          restartRequired={restartRequired}
+          onRestart={handleRelaunch}
+          relaunching={relaunching}
+        />
+        {!settingsTab && (selectedSession ? (
           <MeetingDetail
             session={selectedSession}
             date={selectedSessionGroup?.date || selectedSession.date || ''}
@@ -781,22 +819,13 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                     <h1 className="canvas-title">HeySolvely</h1>
                     <button
                       type="button"
-                      className={`canvas-refresh-pill ${isRefreshing ? 'is-spinning' : ''}`}
-                      aria-label="Refresh"
-                      title="Refresh"
-                      onClick={handleRefresh}
-                    >
-                      <RefreshIcon />
-                    </button>
-                    <button
-                      type="button"
-              className={`canvas-toggle-pill ${!detectable ? 'is-active' : ''}`}
+                      className={`canvas-toggle-pill ${!detectable ? 'is-active' : ''}`}
                       onClick={handleToggleDetectable}
-              aria-label={`Toggle screen-share protection (currently ${detectable ? 'off' : 'on'})`}
+                      aria-label={`Toggle screen-share protection (currently ${detectable ? 'off' : 'on'})`}
                     >
                       {detectable ? <EyeIcon /> : <EyeClosedIcon />}
                       <span className="toggle-label">{detectable ? 'Detectable' : 'Undetectable'}</span>
-                <span className={`toggle-track ${!detectable ? 'is-on' : ''}`}>
+                      <span className={`toggle-track ${!detectable ? 'is-on' : ''}`}>
                         <span className="toggle-thumb" />
                       </span>
                     </button>
@@ -813,26 +842,19 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                 <div className="canvas-start-group">
                   <button
                     type="button"
-                    className={`btn-nav-cta ${sessionInProgress ? 'is-in-progress' : ''}`}
+                    className={sessionInProgress ? 'btn-primary is-in-progress' : 'btn-primary btn-primary--sky'}
                     onClick={handleToggleSession}
                     disabled={starting}
-                    aria-label={sessionInProgress ? 'Session in progress' : 'Start HeySolvely'}
+                    aria-label={sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely'}
                   >
-                    {sessionInProgress ? (
-                      <>
-                        <span className="session-pulsing-dot" />
-                        <span>Session in progress</span>
-                      </>
-                    ) : (
-                      <>
-                        <LaunchIcon />
-                        <span>{starting ? 'Starting...' : 'Start HeySolvely'}</span>
-                      </>
-                    )}
+                    {sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely'}
+                    {!sessionInProgress && <PrimaryButtonChevron />}
                   </button>
-                  <span className="canvas-start-note">
-                    {sessionInProgress ? (sessionStatus === 'paused' ? 'Paused · click to resume' : 'Click to stop') : 'Or 5 Free uses'}
-                  </span>
+                  {sessionInProgress && (
+                    <span className="canvas-start-note">
+                      {sessionStatus === 'paused' ? 'Paused · click to resume' : 'Click to stop'}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -856,7 +878,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               </div>
             ) : filteredGroups.length === 0 ? (
               <div className="session-empty-state">
-                {searchQuery.trim() ? (
+                {query ? (
                   <p className="session-empty-subtitle">
                     No sessions found matching &ldquo;{searchQuery}&rdquo;
                   </p>
@@ -915,9 +937,13 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
             )}
           </div>
           </>
-        )}
+        ))}
         </section>
       </div>
+
+      {isSupportOpen && (
+        <ContactSupportDialog accessToken={userSession?.access_token} onClose={() => setIsSupportOpen(false)} />
+      )}
 
       {restartRequired && (
         <div className="restart-toast" role="status" aria-live="polite">
@@ -973,18 +999,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
         </div>
       )}
 
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        session={userSession}
-        detectable={detectable}
-        onToggleDetectable={handleToggleDetectable}
-        trayAvailable={trayAvailable}
-        restartRequired={restartRequired}
-        onRestart={handleRelaunch}
-        relaunching={relaunching}
-        onSignOut={onSignOut}
-      />
     </main>
   );
 }

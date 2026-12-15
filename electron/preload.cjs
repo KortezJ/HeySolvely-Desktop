@@ -8,10 +8,36 @@ contextBridge.exposeInMainWorld('app', {
     node: process.versions.node,
     chrome: process.versions.chrome,
   },
+  version: () => ipcRenderer.invoke('app:get-version'),
+  updates: {
+    check: () => ipcRenderer.invoke('app:update-check'),
+    download: () => ipcRenderer.invoke('app:update-download'),
+    install: () => ipcRenderer.invoke('app:update-install'),
+    onReady: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('app:update-ready', handler);
+      return () => ipcRenderer.off('app:update-ready', handler);
+    },
+  },
   // Replays the splash: hides the window, reloads, shows the loader again.
   restart: () => ipcRenderer.invoke('app:restart'),
   // Full process relaunch. Required for window chrome fixed at construction.
   relaunch: () => ipcRenderer.invoke('app:relaunch'),
+  openLegalPage: (page) => {
+    if (page !== 'terms' && page !== 'privacy') return Promise.resolve(false);
+    return ipcRenderer.invoke('open:external', `https://www.heysolvely.com/${page}`);
+  },
+  // Keep checkout and account management in the user's normal browser.
+  openExternal: (url) => {
+    if (typeof url !== 'string') return Promise.resolve(false);
+    try {
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol)) return Promise.resolve(false);
+      return ipcRenderer.invoke('open:external', parsed.toString());
+    } catch {
+      return Promise.resolve(false);
+    }
+  },
 
   auth: {
     configure: (config) => ipcRenderer.invoke('auth:configure', config),
@@ -44,6 +70,7 @@ contextBridge.exposeInMainWorld('app', {
   // Drives the custom title bar's window controls.
   win: {
     minimize: () => ipcRenderer.send('window:minimize'),
+    setDashboardSizeLocked: (locked) => ipcRenderer.send('window:set-dashboard-size-locked', locked),
     toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
     close: () => ipcRenderer.send('window:close'),
     /** @returns {Function} unsubscribe */
@@ -63,7 +90,13 @@ contextBridge.exposeInMainWorld('app', {
     resize: (scale) => ipcRenderer.send('resize-overlay', scale),
     setScreen: (screenIndex) => ipcRenderer.send('switch-screen', screenIndex),
     getScreenCount: () => ipcRenderer.invoke('get-screen-count'),
+    getAudioPrefs: () => ipcRenderer.invoke('lectureAudio:getPrefs'),
     setAudioSource: (source) => ipcRenderer.invoke('lectureAudio:setPrefs', { source }),
+    onAudioSourceChanged: (callback) => {
+      const handler = (_event, source) => callback(source);
+      ipcRenderer.on('lectureAudio:sync-from-main', handler);
+      return () => ipcRenderer.off('lectureAudio:sync-from-main', handler);
+    },
     getTranscriptionLanguage: () => ipcRenderer.invoke('lectureAudio:getLanguage'),
     setTranscriptionLanguage: (language) => ipcRenderer.invoke('lectureAudio:setLanguage', language),
     /** @returns {Function} unsubscribe */

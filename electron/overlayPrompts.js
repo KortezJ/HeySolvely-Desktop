@@ -8,6 +8,8 @@
  *   - the optional screenshot as a separate image input
  */
 
+import { getResponseLanguageName } from '../shared/responseLanguages.js';
+
 const MAX_CONTEXT_CHARS = 12_000;
 export const MAX_CUSTOM_INSTRUCTIONS_CHARS = 1_200;
 
@@ -80,8 +82,6 @@ Solve and verify the request before responding, but return only the final answer
 
 If the question is genuinely ambiguous or unreadable, return exactly one concise clarification beginning with: NEEDS_CLARIFICATION:`;
 
-export const SMART_MODE_PROMPT = `Smart mode is enabled. Spend extra effort checking the interpretation, edge cases, restrictions, and final result. For detailed mode, you may include a second valid method only when it materially improves understanding. Smart mode changes care and depth, not the user-facing format or the answer-only rule.`;
-
 const RESPONSE_STYLE_PROMPTS = {
   adaptive: `Response style: adaptive. Match length to difficulty and put the answer first. For a simple fact, identity, one-rule derivative/integral, basic evaluation, or one-step equation, output only "Answer" on one line and the answer on the next line. Do not add an Explanation heading, bullets, numbered lists, or repeated reasoning. Use more steps only when the problem genuinely requires them or the user asks. Never add filler.`,
   concise: `Response style: concise. Put the answer first and use the fewest words that make it correct and readable. For a simple question, output only "Answer" and one short answer line. For a harder question, use only the necessary steps. Do not add a plan, check, greeting, summary, common-mistake note, or practice question unless requested.`,
@@ -135,10 +135,10 @@ export function buildOverlayPrompt({
   text = '',
   imageBase64,
   transcriptData = '',
-  isSmart = false,
   isAnswerOnly = false,
   responseStyle = 'adaptive',
   customInstructions = '',
+  responseLanguage = 'auto',
   autoScan = false,
 } = {}) {
   const mode = isAnswerOnly ? 'answer_only' : 'detailed';
@@ -147,6 +147,10 @@ export function buildOverlayPrompt({
   const customPrompt = cleanedCustomInstructions
     ? `User response preferences (follow when compatible with accuracy and safety):\n${cleanedCustomInstructions}`
     : '';
+  const requestedLanguage = getResponseLanguageName(responseLanguage);
+  const languagePrompt = requestedLanguage
+    ? `Write user-facing responses in ${requestedLanguage} (${responseLanguage}), even if the request or source material is in another language.`
+    : 'Match the language of the user’s request. For a generic screen or transcript command, use the language of the relevant screen or transcript content. If the language is unclear, use English.';
 
   return {
     mode,
@@ -156,8 +160,8 @@ export function buildOverlayPrompt({
       modePrompt,
       responseStylePrompt(responseStyle),
       customPrompt,
-      isSmart ? SMART_MODE_PROMPT : '',
       isAnswerOnly ? ANSWER_ONLY_MODE_PROMPT : '',
+      `${languagePrompt} Use that language for any headings and clarification text. Keep the exact machine tokens NO_NEW_QUESTION and NEEDS_CLARIFICATION: when required by the response mode.`,
     ].filter(Boolean).join('\n\n'),
     user: buildContextSection({ text, imageBase64, transcriptData, autoScan: Boolean(autoScan) }),
     hasImage: Boolean(imageBase64),

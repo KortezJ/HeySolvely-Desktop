@@ -1,20 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { normalizeTranscriptionLanguage, TRANSCRIPTION_LANGUAGE_OPTIONS } from '../../shared/transcriptionLanguages.js';
-import { appVersion } from '../../shared/appVersion.js';
+import { isResponseLanguage, RESPONSE_LANGUAGE_OPTIONS } from '../../shared/responseLanguages.js';
 import './SettingsModal.css';
 
 /* =========================================================================
    ICONS (Exact SVGs matching the reference design)
    ========================================================================= */
-
-function XIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
 
 function GearIcon() {
   return (
@@ -86,7 +77,7 @@ function LanguageIcon() {
 
 function BillingIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="2" y="5" width="20" height="14" rx="2" />
       <line x1="2" y1="10" x2="22" y2="10" />
     </svg>
@@ -149,69 +140,6 @@ function NeutralFaceIcon() {
 }
 
 /* Feature Row Icons */
-function TrayDownloadIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  );
-}
-
-function EyeIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-function HeadphonesIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-      <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-    </svg>
-  );
-}
-
-function PaletteIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-      <circle cx="13.5" cy="6.5" r=".7" />
-      <circle cx="17.5" cy="10.5" r=".7" />
-      <circle cx="8.5" cy="7.5" r=".7" />
-      <circle cx="6.5" cy="12.5" r=".7" />
-      <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2zm0 2c4.411 0 8 3.589 8 8 0 1.967-1.597 3.563-3.563 3.563h-1.996c-1.93 0-3.668 1.502-3.668 3.432 0 .285.086.495.148.625.04.084.07.135.07.24 0 .041-.019.068-.029.083-.07.039-.336.057-.962.057-4.411 0-8-3.589-8-8s3.589-8 8-8z" />
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-      <line x1="12" y1="19" x2="12" y2="23" />
-      <line x1="8" y1="23" x2="16" y2="23" />
-    </svg>
-  );
-}
-
-function ChevronDownIcon({ className = '' }) {
-  return (
-    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
-/* =========================================================================
-   KEYBOARD SHORTCUTS ICONS & CONFIG
-   ========================================================================= */
-
 function WindowDisplayDotsIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -390,8 +318,198 @@ const KEYBINDS_SECTIONS = [
    SETTINGS MODAL COMPONENT
    ========================================================================= */
 
-export default function SettingsModal({
-  isOpen,
+const BILLING_WEB_ORIGIN = String(import.meta.env.VITE_BILLING_WEB_URL || 'https://www.heysolvely.com').replace(/\/+$/, '');
+const PRICING_URL = `${BILLING_WEB_ORIGIN}/pricing`;
+const PRICING_API_URL = `${BILLING_WEB_ORIGIN}/api/pricing`;
+const BILLING_PLANS = [
+  {
+    id: 'monthly',
+    name: 'Monthly',
+    price: '$19.99',
+    cadence: 'per month',
+    description: 'Flexible access for ongoing study.',
+    action: 'Choose monthly',
+  },
+  {
+    id: 'quarterly',
+    name: '3-Month',
+    price: '$49.99',
+    cadence: 'every 3 months',
+    description: 'A semester-friendly study plan.',
+    action: 'Choose 3-month',
+  },
+  {
+    id: 'annual',
+    name: 'Annual',
+    price: '$179.99',
+    cadence: 'per year',
+    description: 'Best value for the full school year.',
+    action: 'Choose annual',
+    featured: true,
+  },
+];
+
+const SETTINGS_TABS = [
+  { id: 'profile', label: 'Account', Icon: UserIcon, description: 'View your signed-in account and plan.' },
+  { id: 'general', label: 'General', Icon: GearIcon, description: 'Manage the desktop app, window visibility, audio, and overlay appearance.' },
+  {
+    id: 'language',
+    label: 'Language',
+    Icon: LanguageIcon,
+    description: 'Choose the languages HeySolvely listens to and writes in.',
+  },
+  {
+    id: 'ai-responses',
+    label: 'Modes',
+    Icon: MessageChatDotsIcon,
+    description: 'Set the context and defaults HeySolvely uses when answering.',
+  },
+  {
+    id: 'keybinds',
+    label: 'Shortcuts',
+    title: 'Keyboard shortcuts',
+    Icon: KeyboardIcon,
+    description: 'Select a shortcut to edit it, then press the new key combination.',
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    title: 'Choose your plan',
+    Icon: BillingIcon,
+    description: 'Choose a plan for the web and desktop app. Checkout opens in your browser.',
+  },
+];
+
+function SettingsGroup({ title, children }) {
+  return (
+    <section className="settings-section">
+      <h3 className="settings-section-title">{title}</h3>
+      <div className="settings-items-stack">{children}</div>
+    </section>
+  );
+}
+
+function SettingRow({ title, description, className = '', children }) {
+  return (
+    <div className={`settings-row ${className}`}>
+      <div className="settings-text-block">
+        <div className="settings-item-title">{title}</div>
+        {description && <div className="settings-item-sub">{description}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContactSupport }) {
+  return (
+    <>
+      <div className="dashboard-sidebar-settings">
+        {SETTINGS_TABS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className="dashboard-sidebar-link"
+            aria-current={activeTab === id ? 'page' : undefined}
+            onClick={() => onTabChange(id)}
+          >
+            <Icon />
+            <span className="dashboard-sidebar-label">{label}</span>
+          </button>
+        ))}
+        <button type="button" className="dashboard-sidebar-link" aria-haspopup="dialog" onClick={onContactSupport}>
+          <ContactSupportIcon />
+          <span className="dashboard-sidebar-label">Contact Support</span>
+        </button>
+      </div>
+      <div className="dashboard-sidebar-footer">
+        <button type="button" className="dashboard-sidebar-link" onClick={onSignOut}>
+          <SignOutIcon />
+          <span className="dashboard-sidebar-label">Sign out</span>
+        </button>
+        <button type="button" className="dashboard-sidebar-link settings-quit-item" onClick={() => window.app?.win?.close?.()}>
+          <NeutralFaceIcon />
+          <span className="dashboard-sidebar-label">Quit</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function ContactSupportDialog({ accessToken, onClose }) {
+  const dialogRef = useRef(null);
+  const [message, setMessage] = useState('');
+  const [subject, setSubject] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  async function send(event) {
+    event.preventDefault();
+    if (sending || !subject || !message.trim() || !accessToken) return;
+    setSending(true);
+    setError('');
+    try {
+      const response = await fetch(`${BILLING_WEB_ORIGIN}/api/contact-support`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject, message }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) throw new Error(result?.error || 'Your message could not be sent. Please try again.');
+      setSent(true);
+    } catch (failure) {
+      setError(failure.name === 'TimeoutError' ? 'The request timed out. Check before retrying.' : failure.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <dialog
+      className="settings-content support-dialog"
+      ref={dialogRef}
+      aria-labelledby="support-title"
+      onClose={onClose}
+      onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
+      onCancel={(event) => { if (sending) event.preventDefault(); }}
+    >
+      <form onSubmit={send}>
+        <h2 id="support-title" className="settings-title">Contact Support</h2>
+        {sent ? (
+          <p className="settings-subtitle" role="status">Message sent. Our team can reply to your account email.</p>
+        ) : (
+          <>
+            <label htmlFor="support-subject">Subject</label>
+            <select id="support-subject" className="settings-select-btn" required value={subject} disabled={sending} onChange={(event) => setSubject(event.target.value)}>
+              <option value="" disabled>Choose a subject</option>
+              {['Technical issue', 'Account', 'Billing', 'Feedback', 'Other'].map((option) => <option key={option}>{option}</option>)}
+            </select>
+            <label htmlFor="support-message">Message</label>
+            <textarea id="support-message" className="settings-preference-textarea" required maxLength={4000} disabled={sending} value={message} onChange={(event) => setMessage(event.target.value)} />
+            {(!accessToken || error) && <p className="settings-inline-error" role="status">{error || 'Sign in to send a message to support.'}</p>}
+          </>
+        )}
+        <div className="support-dialog-actions">
+          <button type="button" className="settings-btn-secondary" disabled={sending} onClick={() => dialogRef.current?.close()}>{sent ? 'Done' : 'Cancel'}</button>
+          {!sent && (
+            <button type="submit" className="settings-btn-secondary support-send" disabled={sending || !accessToken || !subject || !message.trim()}>
+              {sending ? 'Sending…' : 'Send'}
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export default function SettingsPane({
+  activeTab,
   onClose,
   session,
   detectable = true,
@@ -400,13 +518,8 @@ export default function SettingsModal({
   restartRequired = false,
   onRestart,
   relaunching = false,
-  onSignOut,
 }) {
-  const [activeTab, setActiveTab] = useState('profile');
-  const [ambientChat, setAmbientChat] = useState(() => localStorage.getItem('ambient_ai_chat') === 'true');
-  const [theme, setTheme] = useState(() => localStorage.getItem('app_color_theme') || 'System');
-  const [themeDropdownOpen, setThemeDropdownOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const isOpen = activeTab !== null;
   const [hardwareAccel, setHardwareAccel] = useState(true);
   const [hardwareAccelBusy, setHardwareAccelBusy] = useState(false);
   const [hardwareAccelError, setHardwareAccelError] = useState('');
@@ -415,16 +528,90 @@ export default function SettingsModal({
   const [autoLaunchError, setAutoLaunchError] = useState('');
   const autoLaunchSupported = window.app?.platform === 'win32';
   const [updateStatus, setUpdateStatus] = useState('Check for updates');
-  const [micTesting, setMicTesting] = useState(false);
+  const [updateState, setUpdateState] = useState('idle');
+  const [updateDetail, setUpdateDetail] = useState('');
+  const [appVersion, setAppVersion] = useState('');
   const [backgroundTheme, setBackgroundTheme] = useState(() => localStorage.getItem('background_theme') || 'transparent');
   const [overlayOpacity, setOverlayOpacity] = useState(() => Number(localStorage.getItem('overlay_opacity') || 1));
   const [overlayScale, setOverlayScale] = useState(() => Number(localStorage.getItem('overlay_scale') || 1));
-  const [audioSource, setAudioSource] = useState(() => localStorage.getItem('lecture_audio_source') || 'system');
+  const [audioSource, setAudioSource] = useState(() =>
+    localStorage.getItem('lecture_audio_source') === 'microphone' ? 'microphone' : 'system',
+  );
   const [transcriptionLanguage, setTranscriptionLanguage] = useState(() =>
     normalizeTranscriptionLanguage(localStorage.getItem('transcription_language')),
   );
+  const [responseLanguage, setResponseLanguage] = useState(() => {
+    const language = localStorage.getItem('overlay_response_language');
+    return isResponseLanguage(language) ? language : 'auto';
+  });
+  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const [preferenceError, setPreferenceError] = useState(null);
   const [responseStyle, setResponseStyle] = useState(() => localStorage.getItem('overlay_response_style') || 'adaptive');
   const [customInstructions, setCustomInstructions] = useState(() => localStorage.getItem('overlay_custom_instructions') || '');
+  const [billingPass, setBillingPass] = useState(null);
+  const [billingStatus, setBillingStatus] = useState('idle');
+  const [pricingPlans, setPricingPlans] = useState(BILLING_PLANS);
+  const [billingCycle, setBillingCycle] = useState('monthly');
+
+  const refreshBillingStatus = useCallback(async () => {
+    const accessToken = session?.access_token;
+    if (!accessToken) {
+      setBillingPass(null);
+      setBillingStatus('idle');
+      return;
+    }
+
+    setBillingStatus('loading');
+    try {
+      const response = await fetch(`${BILLING_WEB_ORIGIN}/api/pass-status`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || `Billing status request failed (${response.status}).`);
+      setBillingPass(payload?.pass?.status === 'active' ? payload.pass : null);
+      setBillingStatus('ready');
+    } catch (error) {
+      console.warn('Could not refresh billing status:', error?.message || error);
+      setBillingPass(null);
+      setBillingStatus('error');
+    }
+  }, [session?.access_token]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    void refreshBillingStatus();
+    window.addEventListener('focus', refreshBillingStatus);
+    return () => window.removeEventListener('focus', refreshBillingStatus);
+  }, [isOpen, refreshBillingStatus]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let active = true;
+    fetch(PRICING_API_URL, { headers: { Accept: 'application/json' }, credentials: 'omit' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !Array.isArray(payload?.plans)) throw new Error(`Pricing request failed (${response.status}).`);
+        const fallbackById = new Map(BILLING_PLANS.map((plan) => [plan.id, plan]));
+        const formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+        const plans = payload.plans
+          .filter((plan) => plan && typeof plan.id === 'string' && Number.isFinite(plan.price))
+          .map((plan) => {
+            const fallback = fallbackById.get(plan.id);
+            return {
+              id: plan.id,
+              name: typeof plan.name === 'string' ? plan.name : fallback?.name || plan.id,
+              price: formatter.format(plan.price / 100),
+              cadence: typeof plan.period === 'string' ? plan.period : fallback?.cadence || '',
+              description: typeof plan.description === 'string' ? plan.description : fallback?.description || '',
+              action: fallback?.action || `Choose ${plan.name || plan.id}`,
+              featured: plan.id === 'annual',
+            };
+          });
+        if (active && plans.length) setPricingPlans(plans);
+      })
+      .catch((error) => console.warn('Could not refresh canonical pricing:', error?.message || error));
+    return () => { active = false; };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -434,6 +621,7 @@ export default function SettingsModal({
         if (!active || !preferences) return;
         if (preferences.responseStyle !== undefined) setResponseStyle(preferences.responseStyle);
         if (preferences.customInstructions !== undefined) setCustomInstructions(preferences.customInstructions);
+        if (isResponseLanguage(preferences.responseLanguage)) setResponseLanguage(preferences.responseLanguage);
       })
       .catch((error) => console.warn('Could not load AI response preferences:', error));
     return () => { active = false; };
@@ -441,12 +629,31 @@ export default function SettingsModal({
 
   useEffect(() => {
     let active = true;
-    window.app?.overlay?.getTranscriptionLanguage?.()
+    const overlay = window.app?.overlay;
+    const applyAudioSource = (source) => {
+      if (source !== 'system' && source !== 'microphone') return;
+      setAudioSource(source);
+      localStorage.setItem('lecture_audio_source', source);
+    };
+    let acceptInitialSource = true;
+    const unsubscribe = overlay?.onAudioSourceChanged?.((source) => {
+      acceptInitialSource = false;
+      applyAudioSource(source);
+    });
+    overlay?.getAudioPrefs?.()
+      .then((preferences) => {
+        if (active && acceptInitialSource) applyAudioSource(preferences?.source);
+      })
+      .catch((error) => console.warn('Could not load the transcript audio source:', error));
+    overlay?.getTranscriptionLanguage?.()
       .then((language) => {
-        if (active && language) setTranscriptionLanguage(language);
+        if (active && language) setTranscriptionLanguage(normalizeTranscriptionLanguage(language));
       })
       .catch((error) => console.warn('Could not load the transcript language:', error));
-    return () => { active = false; };
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
 
   const account = session?.user || {};
@@ -455,13 +662,22 @@ export default function SettingsModal({
     || account.user_metadata?.name
     || accountEmail.split('@')[0]
     || 'HeySolvely user';
-  const accountPlan = String(account.user_metadata?.plan || account.user_metadata?.subscription_plan || 'Free').toUpperCase();
+  const profilePlan = account.user_metadata?.plan || account.user_metadata?.subscription_plan;
+  const accountPlan = String(
+    billingStatus === 'ready' ? (billingPass?.plan || 'Free') : (profilePlan || 'Free'),
+  ).toUpperCase();
   const memberSince = account.created_at
     ? new Date(account.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
     : 'Current account';
 
-  const [isRendered, setIsRendered] = useState(isOpen);
-  const [isVisible, setIsVisible] = useState(false);
+  const openPricingInBrowser = () => {
+    const openExternal = window.app?.openExternal;
+    if (typeof openExternal === 'function') {
+      void openExternal(PRICING_URL);
+      return;
+    }
+    window.open?.(PRICING_URL, '_blank', 'noopener,noreferrer');
+  };
 
   const [editingKeybindId, setEditingKeybindId] = useState(null);
   const [customKeybinds, setCustomKeybinds] = useState(() => {
@@ -533,28 +749,8 @@ export default function SettingsModal({
   }, [editingKeybindId]);
 
   useEffect(() => {
-    let timer;
-    if (isOpen) {
-      setIsRendered(true);
-      const r1 = requestAnimationFrame(() => {
-        const r2 = requestAnimationFrame(() => {
-          setIsVisible(true);
-        });
-        return () => cancelAnimationFrame(r2);
-      });
-      return () => cancelAnimationFrame(r1);
-    } else {
-      setIsVisible(false);
-      timer = setTimeout(() => {
-        setIsRendered(false);
-      }, 260);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (isOpen) setActiveTab('profile');
-  }, [isOpen]);
+    if (activeTab !== 'keybinds') setEditingKeybindId(null);
+  }, [activeTab]);
 
   useEffect(() => {
     void (async () => {
@@ -580,59 +776,109 @@ export default function SettingsModal({
     })();
   }, [autoLaunchSupported]);
 
-  const handleClose = () => {
-    onClose?.();
-  };
-
   useEffect(() => {
+    if (!isOpen || editingKeybindId) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isVisible) {
-        handleClose();
-      }
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose?.();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isVisible]);
+  }, [isOpen, editingKeybindId, onClose]);
 
-  if (!isRendered) return null;
-
-  const handleToggleAmbient = () => {
-    setAmbientChat((prev) => {
-      const next = !prev;
-      localStorage.setItem('ambient_ai_chat', String(next));
-      return next;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let active = true;
+    const removeUpdateReady = window.app?.updates?.onReady?.(({ version } = {}) => {
+      setUpdateState('ready');
+      setUpdateStatus('Restart to update');
+      setUpdateDetail(`v${version || 'new'} is ready. HeySolvely will reopen automatically.`);
     });
-  };
-
-  const handleSelectTheme = (selected) => {
-    setTheme(selected);
-    localStorage.setItem('app_color_theme', selected);
-    setThemeDropdownOpen(false);
-  };
+    const versionRequest = window.app?.version?.();
+    if (!versionRequest) return () => {
+      active = false;
+      removeUpdateReady?.();
+    };
+    versionRequest.then((version) => {
+      if (active && typeof version === 'string') setAppVersion(version);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      removeUpdateReady?.();
+    };
+  }, [isOpen]);
 
   const handleCheckUpdates = async () => {
-    if (updateStatus.startsWith('View v')) {
-      await window.app?.settings?.openRelease?.();
-      return;
-    }
-    setUpdateStatus('Checking...');
+    setUpdateState('checking');
+    setUpdateStatus('Checking…');
+    setUpdateDetail('Checking the HeySolvely release service…');
+
     try {
-      const result = await window.app?.settings?.checkForUpdates?.();
-      if (result?.status === 'available') setUpdateStatus(`View v${result.version}`);
-      else if (result?.status === 'current') setUpdateStatus('Up to date');
-      else setUpdateStatus('Unable to check');
-      if (result?.status === 'available') return;
-    } catch {
-      setUpdateStatus('Unable to check');
+      const result = await window.app?.updates?.check?.();
+      if (!result?.ok) throw new Error(result?.error || 'Could not contact the update service.');
+
+      if (result.ready) {
+        setUpdateState('ready');
+        setUpdateStatus('Restart to update');
+        setUpdateDetail(`v${result.remoteVersion} is ready. HeySolvely will reopen automatically.`);
+        return;
+      }
+
+      if (result.available) {
+        if (!result.canInstall) {
+          setUpdateState('unavailable');
+          setUpdateStatus(`Update available · v${result.remoteVersion}`);
+          setUpdateDetail('A packaged Windows build is required to install this update.');
+        } else {
+          setUpdateState('available');
+          setUpdateStatus(`Download v${result.remoteVersion}`);
+          setUpdateDetail(`A newer version is ready. You are using v${result.currentVersion}.`);
+        }
+        return;
+      }
+
+      setUpdateState('idle');
+      setUpdateStatus('Check for updates');
+      setUpdateDetail(`You are up to date${result.remoteVersion ? ` · v${result.remoteVersion}` : ''}.`);
+    } catch (error) {
+      setUpdateState('idle');
+      setUpdateStatus('Try again');
+      setUpdateDetail(error?.message || 'Could not contact the update service.');
     }
-    setTimeout(() => setUpdateStatus('Check for updates'), 3000);
   };
 
-  const handleTestMic = () => {
-    setMicTesting(true);
-    setTimeout(() => {
-      setMicTesting(false);
-    }, 2400);
+  const handleUpdateAction = async () => {
+    if (updateState === 'available') {
+      setUpdateState('downloading');
+      setUpdateStatus('Downloading…');
+      setUpdateDetail('Downloading and verifying the new desktop build…');
+      try {
+        const result = await window.app?.updates?.download?.();
+        if (!result?.ok) throw new Error(result?.error || 'Could not download the update.');
+        setUpdateState('ready');
+        setUpdateStatus('Restart to update');
+        setUpdateDetail(`v${result.version} is ready. HeySolvely will reopen automatically.`);
+      } catch (error) {
+        setUpdateState('idle');
+        setUpdateStatus('Try again');
+        setUpdateDetail(error?.message || 'Could not download the update.');
+      }
+      return;
+    }
+
+    if (updateState === 'ready') {
+      setUpdateState('installing');
+      setUpdateStatus('Restarting…');
+      setUpdateDetail('Installing the verified update and reopening HeySolvely…');
+      const result = await window.app?.updates?.install?.();
+      if (!result?.ok) {
+        setUpdateState('ready');
+        setUpdateStatus('Restart to update');
+        setUpdateDetail(result?.error || 'Could not install the update.');
+      }
+      return;
+    }
+
+    await handleCheckUpdates();
   };
 
   const savePreference = (key, value, eventName) => {
@@ -643,6 +889,21 @@ export default function SettingsModal({
   const saveResponsePreferences = (preferences) => {
     window.app?.settings?.setResponsePreferences?.(preferences)
       .catch((error) => console.warn('Could not save AI response preferences:', error));
+  };
+
+  const changePreference = async (value, key, setValue, save) => {
+    setPreferenceBusy(true);
+    setPreferenceError(null);
+    try {
+      const result = await save(value);
+      if (result?.ok === false) throw new Error(result.error || 'Could not save this preference.');
+      savePreference(key, value);
+      setValue(value);
+    } catch (error) {
+      setPreferenceError({ tab: activeTab, message: error?.message || 'Could not save this preference.' });
+    } finally {
+      setPreferenceBusy(false);
+    }
   };
 
   const handleToggleHardwareAcceleration = async () => {
@@ -684,652 +945,390 @@ export default function SettingsModal({
     }
   };
 
-  const handleQuitApp = () => {
-    window.app?.win?.close?.();
-  };
+  const currentTab = SETTINGS_TABS.find(({ id }) => id === activeTab);
+  if (!currentTab) return null;
+  const recurringPlans = pricingPlans.filter(({ id }) => id === 'monthly' || id === 'annual');
+  const recurringPlan = recurringPlans.find(({ id }) => id === billingCycle) ?? recurringPlans[0];
+  const billingCards = [
+    ...(recurringPlan ? [{ key: 'recurring', plan: recurringPlan }] : []),
+    ...pricingPlans.filter(({ id }) => id !== 'monthly' && id !== 'annual').map((plan) => ({ key: plan.id, plan })),
+  ];
 
   return (
-    <div
-      className={`settings-backdrop ${isVisible ? 'is-visible' : ''}`}
-      onClick={handleClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="settings-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ================= LEFT SIDEBAR ================= */}
-        <aside className="settings-sidebar">
-          <div className="settings-sidebar-top">
-            <button
-              type="button"
-              className="settings-close-btn"
-              onClick={handleClose}
-              aria-label="Close Settings"
-              title="Close"
-            >
-              <XIcon />
-            </button>
+    <section key={activeTab} className={`settings-content${activeTab === 'billing' ? ' settings-content--billing' : ''}`} aria-labelledby="settings-page-title">
+      <div className="settings-tab-pane">
+        <header className="settings-header">
+          <h2 id="settings-page-title" className="settings-title">{currentTab.title || currentTab.label}</h2>
+          <p className="settings-subtitle">{currentTab.description}</p>
+        </header>
 
-            <nav className="settings-nav" aria-label="Settings Categories">
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'profile' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('profile')}
-              >
-                <UserIcon />
-                <span>Profile</span>
-              </button>
+        {preferenceError?.tab === activeTab && (
+          <p className="settings-inline-error" role="status">{preferenceError.message}</p>
+        )}
 
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'general' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('general')}
-              >
-                <GearIcon />
-                <span>General</span>
-              </button>
-
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'keybinds' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('keybinds')}
-              >
-                <KeyboardIcon />
-                <span>Keybinds</span>
-              </button>
-
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'language' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('language')}
-              >
-                <LanguageIcon />
-                <span>Language</span>
-              </button>
-
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'billing' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('billing')}
-              >
-                <BillingIcon />
-                <span>Billing</span>
-              </button>
-
-              <div className="settings-nav-section-title">Support</div>
-
-              <button
-                type="button"
-                className={`settings-nav-item ${activeTab === 'contact-support' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('contact-support')}
-              >
-                <ContactSupportIcon />
-                <span>Contact Support</span>
-              </button>
-            </nav>
-          </div>
-
-          <div className="settings-sidebar-bottom">
-            <button
-              type="button"
-              className="settings-nav-item"
-              onClick={() => {
-                handleClose();
-                onSignOut?.();
-              }}
-            >
-              <SignOutIcon />
-              <span>Sign out</span>
-            </button>
-
-            <button
-              type="button"
-              className="settings-nav-item settings-quit-item"
-              onClick={handleQuitApp}
-            >
-              <NeutralFaceIcon />
-              <span>Quit</span>
-            </button>
-          </div>
-        </aside>
-
-        {/* ================= RIGHT MAIN PANE ================= */}
-        <main className="settings-content">
-          {activeTab === 'general' && (
-            <div className="settings-tab-pane" key="general">
-              <header className="settings-header">
-                <h2 className="settings-title">General</h2>
-                <p className="settings-subtitle">Customize HeySolvely works for you</p>
-              </header>
-
-              {restartRequired && (
-                <div className="settings-restart-notice" role="status" aria-live="polite">
-                  <div className="settings-restart-text">
-                    <div className="settings-restart-title">Restart required</div>
-                    <div className="settings-restart-sub">
-                      Display and window settings only apply after HeySolvely restarts.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="settings-btn-secondary"
-                    onClick={onRestart}
-                    disabled={relaunching}
-                  >
-                    {relaunching ? 'Restarting…' : 'Restart now'}
-                  </button>
+        {activeTab === 'general' && (
+          <>
+            {restartRequired && (
+              <div className="settings-restart-notice" role="status">
+                <div className="settings-restart-text">
+                  <div className="settings-restart-title">Restart required</div>
+                  <div className="settings-restart-sub">Your changes take effect after HeySolvely restarts.</div>
                 </div>
-              )}
-
-              <div className="settings-items-stack">
-                {/* HeySolvely Version */}
-                <div className="settings-row">
-                  <div className="settings-row-left">
-                    <div className="settings-icon-box">
-                      <TrayDownloadIcon />
-                    </div>
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">HeySolvely Version</div>
-                      <div className="settings-item-sub">HeySolvely v{appVersion}</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="settings-btn-secondary"
-                    onClick={handleCheckUpdates}
-                  >
-                    {updateStatus}
-                  </button>
-                </div>
-
-                {/* Undetectable */}
-                <div className="settings-row">
-                  <div className="settings-row-left">
-                    <div className="settings-icon-box">
-                      <EyeIcon />
-                    </div>
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Undetectable</div>
-                      <div className="settings-item-sub">
-                        {detectable
-                          ? 'HeySolvely is visible to screen-sharing and appears in the taskbar'
-                          : trayAvailable
-                            ? 'HeySolvely is hidden from screen-sharing, the taskbar, and Alt-Tab'
-                            : 'Screen sharing is hidden. The taskbar button stays because the tray icon is unavailable.'}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`settings-switch ${!detectable ? 'is-checked' : ''}`}
-                    onClick={onToggleDetectable}
-                    role="switch"
-                    aria-checked={!detectable}
-                    aria-label="Toggle Undetectable mode"
-                  >
-                    <span className="settings-switch-thumb" />
-                  </button>
-                </div>
-
-                {/* Ambient AI Chat */}
-                <div className="settings-row">
-                  <div className="settings-row-left">
-                    <div className="settings-icon-box">
-                      <HeadphonesIcon />
-                    </div>
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Ambient AI Chat</div>
-                      <div className="settings-item-sub">Chat with HeySolvely outside lectures</div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`settings-switch ${ambientChat ? 'is-checked' : ''}`}
-                    onClick={handleToggleAmbient}
-                    role="switch"
-                    aria-checked={ambientChat}
-                    aria-label="Toggle Ambient AI Chat"
-                  >
-                    <span className="settings-switch-thumb" />
-                  </button>
-                </div>
-
-                {/* Color Theme */}
-                <div className="settings-row">
-                  <div className="settings-row-left">
-                    <div className="settings-icon-box">
-                      <PaletteIcon />
-                    </div>
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Color Theme</div>
-                      <div className="settings-item-sub">Use light, dark, or match your system theme</div>
-                    </div>
-                  </div>
-                  <div className="settings-select-wrapper">
-                    <button
-                      type="button"
-                      className="settings-select-btn"
-                      onClick={() => setThemeDropdownOpen((prev) => !prev)}
-                    >
-                      <span>{theme}</span>
-                      <ChevronDownIcon className={themeDropdownOpen ? 'rotate-180' : ''} />
-                    </button>
-                    {themeDropdownOpen && (
-                      <div className="settings-select-menu">
-                        {['System', 'Dark', 'Light'].map((opt) => (
-                          <button
-                            key={opt}
-                            type="button"
-                            className={`settings-select-option ${theme === opt ? 'is-selected' : ''}`}
-                            onClick={() => handleSelectTheme(opt)}
-                          >
-                            {opt}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Audio Settings */}
-              <section className="settings-section">
-                <header className="settings-section-header">
-                  <h3 className="settings-section-title">Audio Settings</h3>
-                  <p className="settings-section-sub">Test your audio input before you hop into a call</p>
-                </header>
-
-                <div className="settings-audio-card">
-                  <div className="settings-audio-left">
-                    <div className="settings-audio-title">Microphone Source</div>
-                    <div className="settings-audio-mic-line">
-                      <MicIcon />
-                      <span>Default - Microphone (Razer Barracuda X 2.4) (1532:0550)</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="settings-btn-secondary"
-                    onClick={handleTestMic}
-                  >
-                    {micTesting ? 'Listening...' : 'Test Microphone'}
-                  </button>
-                </div>
-              </section>
-
-              {/* Assistant preferences previously duplicated in the overlay */}
-              <section className="settings-section">
-                <header className="settings-section-header">
-                  <h3 className="settings-section-title">Assistant Preferences</h3>
-                  <p className="settings-section-sub">Manage overlay appearance, lecture transcription, and response behavior here.</p>
-                </header>
-
-                <div className="settings-items-stack">
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Overlay Theme</div>
-                      <div className="settings-item-sub">Choose the overlay background style.</div>
-                    </div>
-                    <select
-                      className="settings-select-btn"
-                      value={backgroundTheme}
-                      onChange={(event) => {
-                        setBackgroundTheme(event.target.value);
-                        savePreference('background_theme', event.target.value, 'backgroundThemeChanged');
-                      }}
-                    >
-                      <option value="transparent">Glass</option>
-                      <option value="light-black">Charcoal</option>
-                    </select>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Overlay Opacity</div>
-                      <div className="settings-item-sub">Adjust the overlay transparency.</div>
-                    </div>
-                    <div className="settings-control-inline">
-                      <input
-                        type="range"
-                        min="0.1"
-                        max="1"
-                        step="0.05"
-                        value={overlayOpacity}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          setOverlayOpacity(value);
-                          savePreference('overlay_opacity', value, 'overlayOpacityChanged');
-                        }}
-                      />
-                      <span>{Math.round(overlayOpacity * 100)}%</span>
-                    </div>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Overlay Scale</div>
-                      <div className="settings-item-sub">Resize the overlay window.</div>
-                    </div>
-                    <div className="settings-control-inline">
-                      <input
-                        type="range"
-                        min="0.8"
-                        max="1.2"
-                        step="0.05"
-                        value={overlayScale}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          setOverlayScale(value);
-                          savePreference('overlay_scale', value, 'overlayScaleChanged');
-                          window.app?.overlay?.resize?.(value);
-                        }}
-                      />
-                      <span>{Math.round(overlayScale * 100)}%</span>
-                    </div>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Transcript Audio</div>
-                      <div className="settings-item-sub">Choose microphone or system audio for lectures.</div>
-                    </div>
-                    <select
-                      className="settings-select-btn"
-                      value={audioSource}
-                      onChange={(event) => {
-                        setAudioSource(event.target.value);
-                        savePreference('lecture_audio_source', event.target.value, 'lectureAudioSourceChanged');
-                        window.app?.overlay?.setAudioSource?.(event.target.value);
-                      }}
-                    >
-                      <option value="system">System audio</option>
-                      <option value="microphone">Microphone</option>
-                    </select>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Transcript Language</div>
-                      <div className="settings-item-sub">Choose the language used for lecture transcription.</div>
-                    </div>
-                    <select
-                      className="settings-select-btn"
-                      aria-label="Transcript Language"
-                      value={transcriptionLanguage}
-                      onChange={(event) => {
-                        const language = event.target.value;
-                        setTranscriptionLanguage(language);
-                        savePreference('transcription_language', language);
-                        window.app?.overlay?.setTranscriptionLanguage?.(language)
-                          .catch((error) => console.warn('Could not save the transcript language:', error));
-                      }}
-                    >
-                      {TRANSCRIPTION_LANGUAGE_OPTIONS.map(({ value, label }) => (
-                        <option key={value} value={value}>{label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Response Style</div>
-                      <div className="settings-item-sub">Choose how HeySolvely explains answers.</div>
-                    </div>
-                    <select
-                      className="settings-select-btn"
-                      aria-label="Response Style"
-                      value={responseStyle}
-                      onChange={(event) => {
-                        const style = event.target.value;
-                        setResponseStyle(style);
-                        savePreference('overlay_response_style', style);
-                        saveResponsePreferences({ responseStyle: style });
-                      }}
-                    >
-                      <option value="adaptive">Adaptive</option>
-                      <option value="concise">Concise</option>
-                      <option value="steps">Step-by-step</option>
-                      <option value="tutor">Tutor</option>
-                      <option value="hints">Hints</option>
-                      <option value="custom">Custom</option>
-                    </select>
-                  </div>
-
-                  <div className="settings-row">
-                    <div className="settings-text-block">
-                      <div className="settings-item-title">Custom Response Instructions</div>
-                      <div className="settings-item-sub">Optional preferences for tone, format, or teaching style.</div>
-                    </div>
-                    <textarea
-                      className="settings-preference-textarea"
-                      aria-label="Custom Response Instructions"
-                      value={customInstructions}
-                      maxLength={1200}
-                      placeholder="Example: use short steps and explain symbols briefly."
-                      onChange={(event) => {
-                        const value = event.target.value.slice(0, 1200);
-                        setCustomInstructions(value);
-                        savePreference('overlay_custom_instructions', value);
-                        saveResponsePreferences({ customInstructions: value });
-                      }}
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {/* Advanced */}
-              <section className="settings-section">
                 <button
                   type="button"
-                  className="settings-accordion-header"
-                  onClick={() => setAdvancedOpen((prev) => !prev)}
+                  className="settings-btn-secondary"
+                  onClick={onRestart}
+                  disabled={relaunching}
                 >
-                  <div className="settings-accordion-text">
-                    <div className="settings-section-title">Advanced</div>
-                    <div className="settings-section-sub">Configure additional HeySolvely features</div>
-                  </div>
-                  <ChevronDownIcon className={advancedOpen ? 'rotate-180' : ''} />
+                  {relaunching ? 'Restarting…' : 'Restart now'}
                 </button>
-
-                {advancedOpen && (
-                  <div className="settings-accordion-body">
-                    <div className="settings-row">
-                      <div className="settings-text-block">
-                        <div className="settings-item-title">Hardware Acceleration</div>
-                        <div className={`settings-item-sub ${hardwareAccelError ? 'is-error' : ''}`}>
-                          {hardwareAccelError || 'Use GPU for ultra-fluid rendering and captures'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className={`settings-switch ${hardwareAccel ? 'is-checked' : ''}`}
-                        onClick={handleToggleHardwareAcceleration}
-                        disabled={hardwareAccelBusy}
-                        role="switch"
-                        aria-checked={hardwareAccel}
-                      >
-                        <span className="settings-switch-thumb" />
-                      </button>
-                    </div>
-
-                    <div className="settings-row">
-                      <div className="settings-text-block">
-                        <div className="settings-item-title">Auto-Launch on Startup</div>
-                        <div className={`settings-item-sub ${autoLaunchError ? 'is-error' : ''}`}>
-                          {autoLaunchError
-                            || (autoLaunchSupported
-                              ? 'Start HeySolvely when Windows boots'
-                              : 'Available in the installed Windows app')}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className={`settings-switch ${autoLaunch ? 'is-checked' : ''}`}
-                        onClick={handleToggleAutoLaunch}
-                        disabled={autoLaunchBusy || !autoLaunchSupported}
-                        role="switch"
-                        aria-checked={autoLaunch}
-                      >
-                        <span className="settings-switch-thumb" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-
-
-          {activeTab === 'keybinds' && (
-            <div className="settings-tab-pane" key="keybinds">
-              <header className="keybinds-header">
-                <h2 className="keybinds-title">Keyboard shortcuts</h2>
-                <p className="keybinds-subtitle">
-                  HeySolvely works with these easy to remember commands. Click any of the keybinds to edit.
-                </p>
-              </header>
-
-              <div className="keybinds-container">
-                {KEYBINDS_SECTIONS.map((section) => (
-                  <div className="keybinds-section" key={section.title}>
-                    <div className="keybinds-section-title">{section.title}</div>
-                    <div className="keybinds-list">
-                      {section.items.map((item) => {
-                        const keys = customKeybinds[item.id] || item.defaultKeys;
-                        const isEditing = editingKeybindId === item.id;
-                        return (
-                          <div
-                            key={item.id}
-                            className={`keybind-row ${isEditing ? 'is-editing' : ''}`}
-                            onClick={() => setEditingKeybindId(isEditing ? null : item.id)}
-                            title="Click to edit keybind"
-                          >
-                            <div className="keybind-row-left">
-                              <div className="keybind-icon">
-                                <item.Icon />
-                              </div>
-                              <span className="keybind-label">{item.label}</span>
-                            </div>
-                            <div className="keybind-keys">
-                              {isEditing ? (
-                                <span className="key-badge is-recording">Press keys...</span>
-                              ) : (
-                                keys.map((k, idx) => (
-                                  <span key={idx} className="key-badge">
-                                    {k}
-                                  </span>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'profile' && (
-            <div className="settings-tab-pane" key="profile">
-              <header className="settings-header">
-                <h2 className="settings-title">Profile</h2>
-                <p className="settings-subtitle">You are signed in to this HeySolvely desktop account.</p>
-              </header>
-              <div className="settings-audio-card profile-account-card">
-                <div className="profile-avatar" aria-hidden="true">
-                  {accountName.slice(0, 1).toUpperCase()}
+            <SettingsGroup title="Desktop app">
+              <SettingRow
+                title="App version"
+                description={<span role="status">{updateDetail || (appVersion ? `Version ${appVersion}` : 'Check for the latest version of HeySolvely.')}</span>}
+              >
+                <button
+                  type="button"
+                  className="settings-btn-secondary"
+                  onClick={handleUpdateAction}
+                  disabled={['checking', 'downloading', 'installing', 'unavailable'].includes(updateState)}
+                >
+                  {updateStatus}
+                </button>
+              </SettingRow>
+
+              <SettingRow
+                title="Open at startup"
+                description={autoLaunchError
+                  ? <span className="is-error">{autoLaunchError}</span>
+                  : autoLaunchSupported
+                    ? 'Start HeySolvely when you sign in to Windows.'
+                    : 'Available in the installed Windows app.'}
+              >
+                <button
+                  type="button"
+                  className={`settings-switch ${autoLaunch ? 'is-checked' : ''}`}
+                  onClick={handleToggleAutoLaunch}
+                  disabled={autoLaunchBusy || !autoLaunchSupported}
+                  role="switch"
+                  aria-checked={autoLaunch}
+                  aria-label="Open at startup"
+                >
+                  <span className="settings-switch-thumb" />
+                </button>
+              </SettingRow>
+
+              <SettingRow
+                title="Hardware acceleration"
+                description={hardwareAccelError
+                  ? <span className="is-error">{hardwareAccelError}</span>
+                  : 'Use your graphics processor for rendering and screen capture.'}
+              >
+                <button
+                  type="button"
+                  className={`settings-switch ${hardwareAccel ? 'is-checked' : ''}`}
+                  onClick={handleToggleHardwareAcceleration}
+                  disabled={hardwareAccelBusy}
+                  role="switch"
+                  aria-checked={hardwareAccel}
+                  aria-label="Hardware acceleration"
+                >
+                  <span className="settings-switch-thumb" />
+                </button>
+              </SettingRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Window visibility">
+              <SettingRow
+                title="Undetectable mode"
+                description={detectable
+                  ? 'HeySolvely can appear in screen sharing and in the taskbar.'
+                  : trayAvailable
+                    ? 'HeySolvely is hidden from screen sharing, the taskbar, and Alt-Tab.'
+                    : 'HeySolvely is hidden from screen sharing. The taskbar button stays visible while the tray icon is unavailable.'}
+              >
+                <button
+                  type="button"
+                  className={`settings-switch ${!detectable ? 'is-checked' : ''}`}
+                  onClick={onToggleDetectable}
+                  role="switch"
+                  aria-checked={!detectable}
+                  aria-label="Undetectable mode"
+                >
+                  <span className="settings-switch-thumb" />
+                </button>
+              </SettingRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Audio">
+              <SettingRow title="Audio source" description="Use system audio or your microphone for live transcription." className="settings-row--field">
+                <select
+                  className="settings-select-btn"
+                  aria-label="Audio source"
+                  value={audioSource}
+                  disabled={preferenceBusy}
+                  onChange={(event) => void changePreference(
+                    event.target.value, 'lecture_audio_source', setAudioSource,
+                    (value) => window.app?.overlay?.setAudioSource?.(value),
+                  )}
+                >
+                  <option value="system">System audio</option>
+                  <option value="microphone">Microphone</option>
+                </select>
+              </SettingRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Overlay appearance">
+              <SettingRow title="Theme" description="Choose Glass or Charcoal for the overlay." className="settings-row--field">
+                <select
+                  className="settings-select-btn"
+                  aria-label="Overlay theme"
+                  value={backgroundTheme}
+                  onChange={(event) => {
+                    setBackgroundTheme(event.target.value);
+                    savePreference('background_theme', event.target.value, 'backgroundThemeChanged');
+                  }}
+                >
+                  <option value="transparent">Glass</option>
+                  <option value="light-black">Charcoal</option>
+                </select>
+              </SettingRow>
+
+              <SettingRow title="Opacity" description="Adjust how transparent the overlay appears." className="settings-row--field">
+                <div className="settings-control-inline">
+                  <input
+                    id="settings-overlay-opacity"
+                    type="range"
+                    min="0.1"
+                    max="1"
+                    step="0.05"
+                    aria-label="Overlay opacity"
+                    aria-valuetext={`${Math.round(overlayOpacity * 100)}%`}
+                    value={overlayOpacity}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      setOverlayOpacity(value);
+                      savePreference('overlay_opacity', value, 'overlayOpacityChanged');
+                    }}
+                  />
+                  <output htmlFor="settings-overlay-opacity">{Math.round(overlayOpacity * 100)}%</output>
                 </div>
-                <div className="settings-audio-left">
-                  <div className="settings-audio-title">{accountName}</div>
-                  <div className="settings-item-sub">{accountEmail}</div>
+              </SettingRow>
+
+              <SettingRow title="Scale" description="Adjust the size of the overlay window." className="settings-row--field">
+                <div className="settings-control-inline">
+                  <input
+                    id="settings-overlay-scale"
+                    type="range"
+                    min="0.8"
+                    max="1.2"
+                    step="0.05"
+                    aria-label="Overlay scale"
+                    aria-valuetext={`${Math.round(overlayScale * 100)}%`}
+                    value={overlayScale}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      setOverlayScale(value);
+                      savePreference('overlay_scale', value, 'overlayScaleChanged');
+                      window.app?.overlay?.resize?.(value);
+                    }}
+                  />
+                  <output htmlFor="settings-overlay-scale">{Math.round(overlayScale * 100)}%</output>
+                </div>
+              </SettingRow>
+            </SettingsGroup>
+          </>
+        )}
+
+        {activeTab === 'language' && (
+          <SettingsGroup title="Input and output">
+              <SettingRow title="Transcript language" description="Choose the language spoken in your audio or let HeySolvely detect it." className="settings-row--field">
+                <select
+                  className="settings-select-btn"
+                  aria-label="Transcript language"
+                  value={transcriptionLanguage}
+                  disabled={preferenceBusy}
+                  onChange={(event) => void changePreference(
+                    event.target.value, 'transcription_language', setTranscriptionLanguage,
+                    (value) => window.app?.overlay?.setTranscriptionLanguage?.(value),
+                  )}
+                >
+                  {TRANSCRIPTION_LANGUAGE_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </SettingRow>
+
+              <SettingRow title="Response language" description="Set the language for AI answers and summaries." className="settings-row--field">
+                <select
+                  className="settings-select-btn"
+                  aria-label="Response language"
+                  value={responseLanguage}
+                  disabled={preferenceBusy}
+                  onChange={(event) => void changePreference(
+                    event.target.value, 'overlay_response_language', setResponseLanguage,
+                    (value) => window.app?.settings?.setResponsePreferences?.({ responseLanguage: value }),
+                  )}
+                >
+                  {RESPONSE_LANGUAGE_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </SettingRow>
+          </SettingsGroup>
+        )}
+
+        {activeTab === 'ai-responses' && (
+          <>
+            <SettingsGroup title="Custom instructions">
+              <SettingRow title="What should HeySolvely know?" description="Add context about what you’re studying, your experience level, or how you want answers explained." className="settings-row--stacked">
+                <textarea
+                  className="settings-preference-textarea"
+                  aria-label="Custom response instructions"
+                  value={customInstructions}
+                  maxLength={1200}
+                  placeholder="I’m taking introductory calculus. Define unfamiliar symbols and use short steps."
+                  dir="auto"
+                  onChange={(event) => {
+                    const value = event.target.value.slice(0, 1200);
+                    setCustomInstructions(value);
+                    savePreference('overlay_custom_instructions', value);
+                    saveResponsePreferences({ customInstructions: value });
+                  }}
+                />
+              </SettingRow>
+            </SettingsGroup>
+
+            <SettingsGroup title="Response defaults">
+              <SettingRow title="Response style" description="Choose how much detail you want in an answer." className="settings-row--field">
+                <select
+                  className="settings-select-btn"
+                  aria-label="Response style"
+                  value={responseStyle}
+                  onChange={(event) => {
+                    const style = event.target.value;
+                    setResponseStyle(style);
+                    savePreference('overlay_response_style', style);
+                    saveResponsePreferences({ responseStyle: style });
+                  }}
+                >
+                  <option value="adaptive">Adaptive</option>
+                  <option value="concise">Concise</option>
+                  <option value="steps">Step-by-step</option>
+                  <option value="tutor">Tutor</option>
+                  <option value="hints">Hints</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </SettingRow>
+            </SettingsGroup>
+          </>
+        )}
+
+        {activeTab === 'keybinds' && KEYBINDS_SECTIONS.map((section) => (
+          <SettingsGroup title={section.title} key={section.title}>
+            {section.items.map((item) => {
+              const keys = customKeybinds[item.id] || item.defaultKeys;
+              const isEditing = editingKeybindId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`settings-row keybind-row ${isEditing ? 'is-editing' : ''}`}
+                  aria-pressed={isEditing}
+                  onClick={() => setEditingKeybindId(isEditing ? null : item.id)}
+                >
+                  <span className="keybind-row-left">
+                    <span className="keybind-icon" aria-hidden="true"><item.Icon /></span>
+                    <span className="keybind-label">{item.label}</span>
+                  </span>
+                  <span className="keybind-keys">
+                    {isEditing ? (
+                      <span className="key-badge is-recording">Press keys…</span>
+                    ) : keys.map((key, index) => (
+                      <kbd key={index} className="key-badge">{key}</kbd>
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </SettingsGroup>
+        ))}
+
+        {activeTab === 'profile' && (
+          <>
+            <div className="settings-items-stack">
+              <div className="settings-row">
+                <div className="profile-identity">
+                  <div className="profile-avatar" aria-hidden="true">{accountName.slice(0, 1).toUpperCase()}</div>
+                  <div className="settings-text-block">
+                    <div className="settings-item-title" dir="auto">{accountName}</div>
+                    <div className="settings-item-sub">{accountEmail}</div>
+                  </div>
                 </div>
                 <span className="settings-badge-pro">{accountPlan} PLAN</span>
               </div>
-              <div className="settings-items-stack profile-details-stack">
-                <div className="settings-row">
-                  <div className="settings-text-block">
-                    <div className="settings-item-title">Account status</div>
-                    <div className="settings-item-sub">Authenticated and ready to sync sessions</div>
-                  </div>
-                  <span className="settings-status-badge">Signed in</span>
-                </div>
-                <div className="settings-row">
-                  <div className="settings-text-block">
-                    <div className="settings-item-title">Member since</div>
-                    <div className="settings-item-sub">{memberSince}</div>
-                  </div>
-                  <span className="settings-item-sub">{account.id ? `ID ${account.id.slice(0, 8)}…` : ''}</span>
-                </div>
-              </div>
             </div>
-          )}
+            <SettingsGroup title="Account details">
+              <SettingRow title="Account status">
+                <span className="settings-status-badge">Signed in</span>
+              </SettingRow>
+              <SettingRow title="Member since">
+                <span className="settings-value">{memberSince}</span>
+              </SettingRow>
+              {account.id && (
+                <SettingRow title="Account ID">
+                  <span className="settings-value">{account.id.slice(0, 8)}…</span>
+                </SettingRow>
+              )}
+            </SettingsGroup>
+          </>
+        )}
 
-
-          {activeTab === 'language' && (
-            <div className="settings-tab-pane" key="language">
-              <header className="settings-header">
-                <h2 className="settings-title">Language</h2>
-                <p className="settings-subtitle">Choose your preferred language for explanations</p>
-              </header>
-              <div className="settings-row">
-                <div className="settings-text-block">
-                  <div className="settings-item-title">Display & Explanation Language</div>
-                  <div className="settings-item-sub">Solutions will be presented in this language</div>
+        {activeTab === 'billing' && (
+          <>
+            <section className="billing-plans" aria-label="Solvely subscription plans">
+              {recurringPlan && recurringPlans.length > 1 && (
+                <div className="billing-cycle-toggle" role="group" aria-label="Billing cycle">
+                  {[['monthly', 'Monthly'], ['annual', 'Yearly']].map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={recurringPlan.id === id} onClick={() => setBillingCycle(id)}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
-                <span className="settings-btn-secondary">English (US)</span>
+              )}
+              <div className="billing-plan-grid">
+                {billingCards.map(({ key, plan }) => (
+                  <article className={`billing-plan-card${key === 'recurring' ? ' is-recurring' : ''}`} key={key}>
+                    <div className="billing-plan-heading">
+                      <h3 className="billing-plan-name">{plan.id === 'annual' ? 'Yearly' : plan.name}</h3>
+                      {plan.featured && <span className="billing-plan-badge">Best value</span>}
+                    </div>
+                    <div className="billing-plan-rate">
+                      <span className="billing-plan-price">{plan.price}</span>
+                      <span className="billing-plan-cadence">{plan.cadence}</span>
+                    </div>
+                    <p className="billing-plan-description">{plan.description}</p>
+                    <button type="button" className="billing-plan-button" onClick={openPricingInBrowser}>
+                      {plan.id === 'annual' ? 'Choose yearly' : plan.action}
+                    </button>
+                  </article>
+                ))}
               </div>
-            </div>
-          )}
-
-          {activeTab === 'billing' && (
-            <div className="settings-tab-pane" key="billing">
-              <header className="settings-header">
-                <h2 className="settings-title">Billing & Subscription</h2>
-                <p className="settings-subtitle">Manage your subscription, invoices, and tier</p>
-              </header>
-              <div className="settings-audio-card">
-                <div className="settings-audio-left">
-                  <div className="settings-audio-title">HeySolvely Pro</div>
-                  <div className="settings-item-sub">Unlimited solving, step-by-step proofs, and screen detection protection</div>
-                </div>
-                <button
-                  type="button"
-                  className="settings-btn-secondary"
-                  onClick={() => window.open?.('https://heysolvely.com/pricing', '_blank')}
-                >
-                  Manage Plan
+            </section>
+            <div className="settings-items-stack">
+              <SettingRow title="Already subscribed?" description="Manage your subscription and invoices on the website.">
+                <button type="button" className="settings-btn-secondary" onClick={openPricingInBrowser}>
+                  Manage plan
                 </button>
-              </div>
+              </SettingRow>
             </div>
-          )}
+          </>
+        )}
 
-          {activeTab === 'contact-support' && (
-            <div className="settings-tab-pane" key="contact-support">
-              <header className="settings-header">
-                <h2 className="settings-title">Contact Support</h2>
-                <p className="settings-subtitle">We are here to help 24/7 with any questions</p>
-              </header>
-              <div className="settings-audio-card">
-                <div className="settings-audio-left">
-                  <div className="settings-audio-title">Email HeySolvely Support</div>
-                  <div className="settings-item-sub">Average response time is under 15 minutes</div>
-                </div>
-                <button
-                  type="button"
-                  className="settings-btn-secondary"
-                  onClick={() => window.open?.('mailto:support@heysolvely.com', '_blank')}
-                >
-                  support@heysolvely.com
-                </button>
-              </div>
-            </div>
-          )}
-        </main>
       </div>
-    </div>
+    </section>
   );
 }

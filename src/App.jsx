@@ -4,10 +4,12 @@ import Auth from './components/Auth.jsx';
 import { supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
 
 export default function App() {
+  const authBypassEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_AUTH_BYPASS === 'true';
   const [starting, setStarting] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState(null);
   const [authHandoff, setAuthHandoff] = useState('idle');
+  const [designPreviewEnabled, setDesignPreviewEnabled] = useState(authBypassEnabled);
 
   useEffect(() => {
     let mounted = true;
@@ -127,6 +129,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    setDesignPreviewEnabled(false);
     try {
       await window.app?.session?.stop?.();
       await window.app?.overlay?.close?.();
@@ -137,8 +140,10 @@ export default function App() {
     }
   };
 
-  const authBypassEnabled = import.meta.env.VITE_ENABLE_AUTH_BYPASS === 'true';
-  const bypassSession = authBypassEnabled && !session
+  // The preview path is intentionally limited to Vite development builds and
+  // must be explicitly enabled in local environment configuration. It never
+  // becomes an authentication path in a packaged or production build.
+  const bypassSession = authBypassEnabled && designPreviewEnabled && !session
     ? {
         user: {
           id: 'local-dev-user',
@@ -147,21 +152,21 @@ export default function App() {
         },
       }
     : session;
+  const showingDashboard = authReady && Boolean(bypassSession);
 
-  if (!authReady) {
-    return (
-      <main className="onboarding-root" aria-label="Loading sign-in">
-        <p className="onboarding-status">Checking your sign-in status...</p>
-      </main>
-    );
-  }
+  useEffect(() => {
+    window.app?.win?.setDashboardSizeLocked?.(showingDashboard);
+  }, [showingDashboard]);
 
-  if (!bypassSession) {
+  if (!showingDashboard) {
     return (
       <Auth
         onContinueWithGoogle={handleSignIn}
+        checking={!authReady}
         busy={authHandoff === 'opening'}
         handoffState={authHandoff}
+        showDesignPreview={authBypassEnabled}
+        onUseDesignPreview={() => setDesignPreviewEnabled(true)}
       />
     );
   }

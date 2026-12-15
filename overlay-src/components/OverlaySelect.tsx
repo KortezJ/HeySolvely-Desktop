@@ -200,17 +200,11 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
           style={{
             width: '100%',
             padding: '6px 28px 6px 12px',
-            background: 'rgba(0, 0, 0, 0.25)',
-            border: open ? '1px solid #38bdf8' : '1px solid rgba(255, 255, 255, 0.08)',
-            color: disabled ? 'rgba(255,255,255,0.35)' : '#fff',
             borderRadius: '8px',
             fontSize: '12px',
-            outline: 'none',
             cursor: disabled ? 'not-allowed' : 'pointer',
             fontFamily: 'inherit',
             textAlign: 'left',
-            boxShadow: open ? '0 0 0 3px rgba(56, 189, 248, 0.15)' : 'none',
-            transition: 'all 0.2s ease',
           }}
         >
           <span
@@ -263,8 +257,8 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
               maxHeight: menuPos?.maxHeight ?? 280,
               overflowY: 'auto',
               overflowX: 'hidden',
-              background: 'rgba(22, 22, 26, 0.98)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              background: 'var(--overlay-menu-background)',
+              border: '1px solid #41434b',
               borderRadius: '10px',
               boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
               padding: '4px',
@@ -282,6 +276,7 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
                   role="option"
                   aria-selected={isSelected}
                   disabled={opt.disabled}
+                  className="overlay-select-option"
                   onClick={() => !opt.disabled && pick(opt.value)}
                   style={{
                     display: 'block',
@@ -289,8 +284,6 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
                     padding: '8px 10px',
                     border: 'none',
                     borderRadius: '6px',
-                    background: isSelected ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
-                    color: opt.disabled ? 'rgba(255,255,255,0.3)' : isSelected ? '#fff' : 'rgba(255,255,255,0.88)',
                     fontSize: '12px',
                     fontWeight: isSelected ? 600 : 500,
                     textAlign: 'left',
@@ -301,14 +294,6 @@ const OverlaySelect: React.FC<OverlaySelectProps> = ({
                     textOverflow: wrapMenuLabels ? 'clip' : 'ellipsis',
                     whiteSpace: wrapMenuLabels ? 'normal' : 'nowrap',
                     wordBreak: wrapMenuLabels ? 'break-word' : 'normal',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!opt.disabled && !isSelected) {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isSelected) e.currentTarget.style.background = 'transparent';
                   }}
                 >
                   {opt.label}

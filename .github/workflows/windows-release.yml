@@ -17,7 +17,8 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-      VITE_AUTH_WEB_URL: https://heysolvely.com/desktop-auth
+      VITE_AUTH_WEB_URL: https://www.heysolvely.com/desktop-auth
+      VITE_BILLING_WEB_URL: https://www.heysolvely.com
       VITE_ENABLE_AUTH_BYPASS: 'false'
       ELECTRON_AUTH_BYPASS: '0'
 
@@ -80,6 +81,19 @@ jobs:
           if ($signature.Status -ne 'Valid') { throw 'The Windows executable does not have a valid Authenticode signature.' }
           Copy-Item -LiteralPath $expected -Destination "release/HeySolvely-$env:APP_VERSION.exe"
 
+      - name: Create update manifest
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $sha256 = (Get-FileHash -LiteralPath 'release/HeySolvely.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = [ordered]@{
+            version = $version
+            commit = $env:GITHUB_SHA
+            asset = 'HeySolvely.exe'
+            sha256 = $sha256
+          } | ConvertTo-Json -Compress
+          Set-Content -LiteralPath 'release/latest.json' -Value $manifest -Encoding utf8
+
       - name: Create patch notes
         shell: bash
         env:
@@ -131,7 +145,7 @@ jobs:
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
             gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md
-            gh release upload latest release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create latest release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
+            gh release create latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
           fi

@@ -29,8 +29,10 @@ import {
   OVERLAY_UI_ICON_SIZE,
   OVERLAY_SETTINGS_ICON_SIZE,
   PlayIcon,
+  PauseIcon,
   StopIcon,
   MicIcon,
+  CircleQuestionIcon,
 } from './components/Icons';
 import {
   DeepgramService,
@@ -41,6 +43,7 @@ import {
 import { supabase, supabasePublishableKey } from './lib/supabase';
 import SettingsModal from './components/SettingsModal';
 import OverlaySelect from './components/OverlaySelect';
+import LiveTranscriptText from './components/LiveTranscriptText';
 import {
   DEFAULT_KEYBINDS,
   KEYBIND_DOWN_ARROW,
@@ -83,6 +86,7 @@ const MAX_AUTO_SCAN_INTERVAL_SEC = 50;
 const DEFAULT_AUTO_SCAN_INTERVAL_SEC = 10;
 const AUTO_SCAN_MAX_REQUESTS_PER_SESSION = 30;
 const AUTO_SCAN_MAX_IDLE_SCANS = 6;
+const BILLING_WEB_ORIGIN = String(import.meta.env.VITE_BILLING_WEB_URL || 'https://www.heysolvely.com').replace(/\/+$/, '');
 const AUTO_SCAN_PROMPT = `Auto-scan the selected screen for a new, clear question or useful piece of context. If there is nothing new to address, reply with exactly NO_NEW_QUESTION and nothing else. If there is a request, respond using the current response style and show only the useful answer or explanation. Do not mention this scan instruction.`;
 
 function fingerprintScreenImage(imageBase64: string): string {
@@ -578,7 +582,7 @@ const FormattedMessage: React.FC<{ text: string }> = ({ text }) => {
 
 
 const thinkingTextsDefault = ["Thinking...", "Analyzing screen...", "Understanding...", "Crafting response..."];
-const thinkingTextsSmart = ["Reasoning...", "Weighing options...", "Checking edge cases...", "Building a thoughtful answer..."];
+const thinkingTextsBalanced = ["Thinking...", "Working through the steps...", "Checking the result...", "Preparing a clear answer..."];
 const thinkingTextsAnswerOnly = ["Reading question...", "Finding answer...", "Almost there..."];
 
 const renderPrettyKeybind = (text: string): React.ReactNode => {
@@ -631,27 +635,40 @@ const getSendButtonStyles = (top = '#0077c2', bottom = '#005085', highlight = '#
   boxShadow: `0 0 0 .5px ${top}, 0 85px 34px #00000005, 0 48px 29px #00000014, 0 21px 21px #00000021, 0 5px 12px #00000029, inset 0 -1px ${bottom}, inset 0 .5px ${highlight}`,
 });
 
-function TranscriptionButton({ listening, onClick, compact = false }: {
+const chatSendButtonStyles = getSendButtonStyles(
+  'var(--chat-blue-top)',
+  'var(--chat-blue-bottom)',
+  'var(--chat-blue-highlight)',
+);
+
+function TranscriptionPlayback({ listening, paused, onTogglePause, onStop }: {
   listening: boolean;
-  onClick: () => void;
-  compact?: boolean;
+  paused: boolean;
+  onTogglePause: () => void;
+  onStop: () => void;
 }) {
-  const label = listening ? 'Stop transcription' : 'Start transcription';
-  const Icon = listening ? StopIcon : PlayIcon;
+  const label = listening ? 'Pause transcription' : paused ? 'Resume transcription' : 'Start transcription';
+  const PlaybackIcon = listening ? PauseIcon : PlayIcon;
 
   return (
-    <button
-      type="button"
-      className={`overlay-action-button overlay-transcript-toggle${compact ? ' overlay-action-button--compact' : ''}`}
-      style={listening
-        ? getSendButtonStyles('#c73540', '#8d202c', '#ffa4a9')
-        : getSendButtonStyles('#16844a', '#0c5630', '#8be6b4')}
-      onClick={onClick}
-      aria-label={label}
-      title={label}
+    <div
+      className="overlay-transcript-playback"
+      style={getSendButtonStyles(
+        'var(--transcript-surface-top)',
+        'var(--transcript-surface-bottom)',
+        'var(--transcript-surface-highlight)',
+      )}
+      data-listening={listening}
+      role="group"
+      aria-label="Transcription controls"
     >
-      <Icon size={compact ? 12 : 16} color="currentColor" />
-    </button>
+      <button type="button" onClick={onTogglePause} aria-label={label} title={label}>
+        <PlaybackIcon size={13} />
+      </button>
+      <button type="button" onClick={onStop} disabled={!listening && !paused} aria-label="Stop transcription" title="Stop transcription">
+        <StopIcon size={13} />
+      </button>
+    </div>
   );
 }
 
@@ -715,6 +732,7 @@ const Overlay: React.FC = () => {
   const [hoveredTranscriptIndex, setHoveredTranscriptIndex] = useState<number | null>(null);
   const [copiedTranscriptIndex, setCopiedTranscriptIndex] = useState<number | null>(null);
   const [copiedTranscript, setCopiedTranscript] = useState(false);
+  const copiedTranscriptTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sessionStartRef = useRef<number>(Date.now());
   /** When resuming from the dashboard, close updates this row instead of inserting a duplicate transcript. */
   const resumeTranscriptIdRef = useRef<string | null>(null);
@@ -749,8 +767,11 @@ const Overlay: React.FC = () => {
 
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isTranscriptionPaused, setIsTranscriptionPaused] = useState(false);
   const [isScreenContextEnabled, setIsScreenContextEnabled] = useState(true);
-  const [isLectureContextEnabled, setIsLectureContextEnabled] = useState(true);
+  const [isLectureContextEnabled, setIsLectureContextEnabled] = useState(
+    () => localStorage.getItem('lecture_context_enabled') !== 'false',
+  );
   const [transcriptLog, setTranscriptLog] = useState("");
   const hasTranscriptText = transcriptLog.trim().length > 0;
   const [isCardVisible, setIsCardVisible] = useState(true);
@@ -777,7 +798,9 @@ const Overlay: React.FC = () => {
   const [freeChatCount, setFreeChatCount] = useState(0);
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallType, setPaywallType] = useState<'limit' | 'lecture'>('limit');
-  const [isSmartMode, setIsSmartMode] = useState(() => localStorage.getItem('overlay_smart_mode') === 'true');
+  const [isReasoningMode, setIsReasoningMode] = useState(
+    () => localStorage.getItem('overlay_reasoning_mode') === 'true'
+  );
   const [isAnswerOnlyMode, setIsAnswerOnlyMode] = useState(
     () => localStorage.getItem('overlay_answer_only_mode') === 'true'
   );
@@ -841,8 +864,8 @@ const Overlay: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('overlay_smart_mode', String(isSmartMode));
-  }, [isSmartMode]);
+    localStorage.setItem('overlay_reasoning_mode', String(isReasoningMode));
+  }, [isReasoningMode]);
 
   useEffect(() => {
     localStorage.setItem('overlay_answer_only_mode', String(isAnswerOnlyMode));
@@ -933,27 +956,31 @@ const Overlay: React.FC = () => {
 
       if (session?.user) {
         setUserId(session.user.id);
-        const [{ data: prof }, passResponse] = await Promise.all([
+        const [profileResult, passResponse] = await Promise.all([
           supabase
-          .from('profiles')
-          .select('free_ai_uses')
-          .eq('id', session.user.id)
-          .maybeSingle(),
-          fetch(`${(import.meta.env.VITE_APP_BASE_URL || 'https://www.heysolvely.com').replace(/\/$/, '')}/api/pass-status`, {
+            .from('profiles')
+            .select('free_ai_uses')
+            .eq('id', session.user.id)
+            .maybeSingle(),
+          fetch(`${BILLING_WEB_ORIGIN}/api/pass-status`, {
             headers: { Authorization: `Bearer ${session.access_token}` },
-            cache: 'no-store',
           }),
         ]);
+        if (!passResponse.ok) throw new Error(`Billing status request failed (${passResponse.status}).`);
+        const passPayload = await passResponse.json() as {
+          pass?: { plan?: string; tier?: string; status?: string } | null;
+        };
         if (requestId !== subscriptionRequestRef.current) return;
 
-        const passBody = passResponse.ok ? await passResponse.json().catch(() => null) : null;
-        if (requestId !== subscriptionRequestRef.current) return;
-        const pass = passBody?.pass;
-        const active = pass?.tier === 'pro' && pass?.status === 'active';
+        const plan = (passPayload.pass?.plan || passPayload.pass?.tier || 'free').toLowerCase();
+        const status = (passPayload.pass?.status || '').toLowerCase();
+        const active = status === 'active';
 
-        setUserPlan(active ? String(pass.plan || 'pro').toLowerCase() : 'free');
+        setUserPlan(active ? plan : 'free');
         setIsSubscribed(active);
-        setFreeChatCount(prof?.free_ai_uses ?? 0);
+        // Keep the free allowance in Supabase, but use the server-side Stripe
+        // pass endpoint as the source of truth for paid access.
+        setFreeChatCount(profileResult.data?.free_ai_uses ?? 0);
       } else {
         setUserId(null);
         setUserPlan('free');
@@ -1070,6 +1097,15 @@ const Overlay: React.FC = () => {
     return () => {
       window.removeEventListener('storage', handleStorage);
     };
+  }, [fetchSubscription]);
+
+  // Refresh paid access when the user returns from the website checkout flow.
+  useEffect(() => {
+    const handleFocus = () => {
+      void fetchSubscription();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, [fetchSubscription]);
 
   useEffect(() => {
@@ -1263,14 +1299,14 @@ const Overlay: React.FC = () => {
     }
     const texts = isAnswerOnlyMode
       ? thinkingTextsAnswerOnly
-      : isSmartMode
-        ? thinkingTextsSmart
+      : isReasoningMode
+        ? thinkingTextsBalanced
         : thinkingTextsDefault;
     const interval = setInterval(() => {
       setThinkingStep(prev => (prev + 1) % texts.length);
-    }, isAnswerOnlyMode ? 1200 : isSmartMode ? 2000 : 1500);
+    }, isAnswerOnlyMode ? 1200 : isReasoningMode ? 1800 : 1500);
     return () => clearInterval(interval);
-  }, [isThinking, isSmartMode, isAnswerOnlyMode]);
+  }, [isThinking, isReasoningMode, isAnswerOnlyMode]);
 
   useEffect(() => {
     const responseStyle = localStorage.getItem('overlay_response_style');
@@ -1293,11 +1329,6 @@ const Overlay: React.FC = () => {
     const saved = localStorage.getItem('background_theme');
     return saved || 'transparent'; // Default to transparent
   });
-
-  // Language settings
-  const [outputLanguage, setOutputLanguage] = useState(() =>
-    localStorage.getItem('heysolvely-notes-lang') || 'en'
-  );
 
   const deepgramRef = useRef<DeepgramService | null>(null);
   const activeTranscriptionLanguage = useRef<TranscriptionLanguage | null>(null);
@@ -1563,6 +1594,12 @@ const Overlay: React.FC = () => {
   useEffect(() => {
     const ipc = (window as any).electron?.ipcRenderer;
     let acceptInitialLanguage = true;
+    let acceptInitialSource = true;
+    const applyAudioSource = (source: unknown) => {
+      if (source !== 'system' && source !== 'microphone') return;
+      setLectureAudioSource(source);
+      localStorage.setItem('lecture_audio_source', source);
+    };
     const unsubscribeLanguage = ipc?.on('lectureAudio:languageChanged', (language: string) => {
       acceptInitialLanguage = false;
       applyTranscriptionLanguage(language);
@@ -1570,19 +1607,28 @@ const Overlay: React.FC = () => {
     void ipc?.invoke('lectureAudio:getLanguage').then((language: string | null) => {
       if (acceptInitialLanguage && language) applyTranscriptionLanguage(language);
     }).catch((error: unknown) => console.warn('Could not load the transcript language:', error));
+    const unsubscribeSource = ipc?.on('lectureAudio:sync-from-main', (source: unknown) => {
+      acceptInitialSource = false;
+      applyAudioSource(source);
+    });
+    void ipc?.invoke('lectureAudio:getPrefs').then((preferences: { source?: unknown } | null) => {
+      if (acceptInitialSource) applyAudioSource(preferences?.source);
+    }).catch((error: unknown) => console.warn('Could not load the transcript audio source:', error));
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === 'transcription_language') {
         applyTranscriptionLanguage(e.newValue);
-      } else if (e.key === 'heysolvely-notes-lang') {
-        setOutputLanguage(e.newValue || 'en');
+      } else if (e.key === 'lecture_audio_source') {
+        applyAudioSource(e.newValue);
       }
     };
 
     window.addEventListener('storage', handleStorage);
     return () => {
       acceptInitialLanguage = false;
+      acceptInitialSource = false;
       unsubscribeLanguage?.();
+      unsubscribeSource?.();
       window.removeEventListener('storage', handleStorage);
     };
   }, [applyTranscriptionLanguage]);
@@ -1617,6 +1663,7 @@ const Overlay: React.FC = () => {
 
 
   const handleStopListening = () => {
+    setIsTranscriptionPaused(false);
     setIsListening(false);
     try {
       deepgramRef.current?.stop();
@@ -1630,11 +1677,22 @@ const Overlay: React.FC = () => {
     if (isListening) {
       handleStopListening();
     } else {
+      setIsTranscriptionPaused(false);
       setIsListening(true);
     }
   };
 
+  const toggleTranscriptionPause = () => {
+    if (isListening) {
+      handleStopListening();
+      setIsTranscriptionPaused(true);
+    } else {
+      toggleTranscription();
+    }
+  };
+
   const handleClose = async () => {
+    setIsTranscriptionPaused(false);
     if (isListening) {
       setIsListening(false);
       try {
@@ -1741,25 +1799,25 @@ const Overlay: React.FC = () => {
     } catch { }
   };
 
+  useEffect(() => () => clearTimeout(copiedTranscriptTimeout.current), []);
+
   const handleCopyTranscript = () => {
     void copyTextToClipboard(transcriptLog).then((ok) => {
       if (!ok) return;
+      clearTimeout(copiedTranscriptTimeout.current);
       setCopiedTranscript(true);
-      setTimeout(() => setCopiedTranscript(false), 2000);
+      copiedTranscriptTimeout.current = setTimeout(() => setCopiedTranscript(false), 2000);
     });
   };
 
   const handleUpgradeToPro = () => {
-    const pricingUrl = 'https://heysolvely.com/pricing';
-    try {
-      (window as any).electron?.openExternal?.(pricingUrl);
-    } catch { }
-    try {
-      (window as any).electron?.ipcRenderer?.invoke?.('open:external', pricingUrl);
-    } catch { }
-    try {
-      (window as any).electron?.ipcRenderer?.send?.('open-external-url', pricingUrl);
-    } catch { }
+    const pricingUrl = `${BILLING_WEB_ORIGIN}/pricing`;
+    const openExternal = (window as any).electron?.openExternal;
+    if (typeof openExternal === 'function') {
+      void openExternal(pricingUrl);
+      return;
+    }
+    window.open?.(pricingUrl, '_blank', 'noopener,noreferrer');
   };
 
   // Sync undetectability with main process (content protection on overlay + dashboard)
@@ -1860,7 +1918,7 @@ const Overlay: React.FC = () => {
         text: userText,
         imageBase64: imageBase64 || undefined,
         transcriptData,
-        isSmart: isSmartMode,
+        thinkingLevel: isReasoningMode ? 'medium' : 'minimal',
         isAnswerOnly: isAnswerOnlyMode,
         autoScan,
         responseStyle,
@@ -2082,7 +2140,7 @@ const Overlay: React.FC = () => {
     hasPremium,
     freeChatCount,
     selectedScreen,
-    isSmartMode,
+    isReasoningMode,
     isAnswerOnlyMode,
     isLectureContextEnabled,
     transcriptLog,
@@ -2363,6 +2421,27 @@ const Overlay: React.FC = () => {
   }, []);
 
 
+  const transcriptHeader = activeTab === 'transcript' && isCardVisible;
+  const transcriptionPlayback = (
+    <TranscriptionPlayback
+      listening={isListening}
+      paused={isTranscriptionPaused}
+      onTogglePause={toggleTranscriptionPause}
+      onStop={handleStopListening}
+    />
+  );
+  const autoScanIndicator = isAutoScanEnabled && isCardVisible && (
+    <div
+      style={styles.autoScanHeaderIndicator}
+      title={`Auto answer scan active: ${isAutoScanningNow ? 'Analyzing screen…' : `next check in ${autoScanCountdown}s`}`}
+    >
+      <BoltFilled size={12} color="#38bdf8" />
+      <span style={styles.autoScanHeaderTimer}>
+        {isAutoScanningNow ? 'Scanning…' : `${autoScanCountdown}s`}
+      </span>
+    </div>
+  );
+
   return (
     <div style={{ ...styles.container, opacity: overlayOpacity }}>
       {/* Tinted overlay to dim desktop while keeping it visible */}
@@ -2394,6 +2473,11 @@ const Overlay: React.FC = () => {
             audioSource={lectureAudioSource}
             onAudioSourceChange={handleLectureAudioSourceChange}
             audioError={transcriptionError}
+            lectureContextEnabled={isLectureContextEnabled}
+            onLectureContextChange={(enabled) => {
+              setIsLectureContextEnabled(enabled);
+              localStorage.setItem('lecture_context_enabled', String(enabled));
+            }}
             onScreenChange={(screen) => {
               setSelectedScreen(screen);
               (window as any).electron?.ipcRenderer?.send('switch-screen', screen);
@@ -2401,11 +2485,12 @@ const Overlay: React.FC = () => {
           />
         )}
         {/* --- HEADER --- */}
-        <div style={{
+        <div className={transcriptHeader ? 'overlay-transcript-header' : undefined} style={{
           ...styles.tabContainer,
           height: '44px',
           boxSizing: 'border-box',
-          padding: isCardVisible ? '8px 12px' : '6px 12px',
+          padding: isCardVisible ? '8px var(--overlay-header-inset, 12px)' : '6px 12px',
+          gap: 'var(--overlay-header-gap, 6px)',
           transition: 'padding 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
           ...({ WebkitAppRegion: showSettings ? 'no-drag' : 'drag' } as any),
           pointerEvents: showSettings ? 'none' : 'auto',
@@ -2437,134 +2522,70 @@ const Overlay: React.FC = () => {
             <SettingsIcon size={OVERLAY_SETTINGS_ICON_SIZE} color="currentColor" />
           </button>
 
-          {/* Top Middle Tabs: Chat & Transcript (Shown when expanded) */}
-          <div style={{
-            position: 'absolute',
-            left: '50%',
-            transform: isCardVisible ? 'translateX(-50%)' : 'translateX(-50%) scale(0.75)',
-            opacity: isCardVisible ? 1 : 0,
-            pointerEvents: isCardVisible ? 'auto' : 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: 'transparent',
-            borderRadius: '999px',
-            padding: '0',
-            zIndex: 10,
-            border: 'none',
-            transition: 'opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
-          }}>
-            {/* Sliding Pill Background Indicator */}
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                bottom: 0,
-                left: 0,
-                width: activeTab === 'chat' ? '66px' : '96px',
-                borderRadius: '999px',
-                backgroundColor: 'rgba(22, 22, 26, 0.98)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
-                backdropFilter: 'blur(12px)',
-                WebkitBackdropFilter: 'blur(12px)',
-                transition: 'transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1)',
-                transform: activeTab === 'chat' ? 'translateX(0)' : 'translateX(74px)',
-                zIndex: 1,
-                pointerEvents: 'none',
-              }}
-            />
-            <div
+          {/* Overlay tabs (shown when expanded) */}
+          <div
+            className={`overlay-tabs${transcriptHeader ? ' overlay-transcript-tabs' : ''}`}
+            data-active-tab={activeTab}
+            inert={!isCardVisible || showSettings}
+            style={{
+              position: transcriptHeader ? 'relative' : 'absolute',
+              left: transcriptHeader ? undefined : '50%',
+              translate: transcriptHeader ? undefined : '-50% 0',
+              transform: isCardVisible ? 'scale(1)' : 'scale(0.75)',
+              opacity: isCardVisible ? 1 : 0,
+              pointerEvents: isCardVisible ? 'auto' : 'none',
+            }}
+          >
+            <div className="overlay-tab-indicator" aria-hidden="true" />
+            <button
+              type="button"
+              className="overlay-tab overlay-tab--chat"
+              aria-pressed={activeTab === 'chat'}
               onClick={() => {
                 setActiveTab('chat');
                 setTimeout(() => focusChatInput(), 0);
               }}
-              style={{
-                ...styles.tab,
-                ...(activeTab === 'chat' ? styles.tabActive : styles.tabInactive),
-                ...({ WebkitAppRegion: 'no-drag' } as any),
-                borderRadius: '999px',
-                padding: '5px 0',
-                width: '66px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: 'transparent',
-                border: '1px solid transparent',
-                boxShadow: 'none',
-                backdropFilter: 'none',
-                WebkitBackdropFilter: 'none',
-                zIndex: 2,
-                position: 'relative',
-                transition: 'color 0.25s ease',
-                color: activeTab === 'chat' ? '#fff' : 'rgba(255, 255, 255, 0.5)',
-                cursor: 'pointer',
-              }}
-              onMouseEnter={(e) => {
-                if (activeTab !== 'chat') {
-                  e.currentTarget.style.color = '#fff';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (activeTab !== 'chat') {
-                  e.currentTarget.style.color = 'rgba(255, 255, 255, 0.5)';
-                }
-              }}
             >
               Chat
-            </div>
-            <div
+            </button>
+            <button
+              type="button"
+              className="overlay-tab overlay-tab--transcript"
+              aria-pressed={activeTab === 'transcript'}
               onClick={() => setActiveTab('transcript')}
-              style={{
-                ...styles.tab,
-                ...(activeTab === 'transcript' ? styles.tabActive : styles.tabInactive),
-                ...({ WebkitAppRegion: 'no-drag' } as any),
-                borderRadius: '999px',
-                padding: '5px 0',
-                width: '96px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: 'transparent',
-                border: '1px solid transparent',
-                boxShadow: 'none',
-                backdropFilter: 'none',
-                WebkitBackdropFilter: 'none',
-                zIndex: 2,
-                position: 'relative',
-                transition: 'color 0.25s ease',
-                color: activeTab === 'transcript' ? '#fff' : 'rgba(255, 255, 255, 0.5)',
-                cursor: 'pointer',
-              }}
-              onMouseEnter={(e) => {
-                if (activeTab !== 'transcript') {
-                  e.currentTarget.style.color = '#fff';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (activeTab !== 'transcript') {
-                  e.currentTarget.style.color = 'rgba(255, 255, 255, 0.5)';
-                }
-              }}
             >
               Transcript
-            </div>
+            </button>
+            {transcriptHeader && (
+              <>
+                {transcriptionPlayback}
+                <button
+                  type="button"
+                  className="overlay-action-button overlay-input-surface overlay-transcript-copy"
+                  data-copied={copiedTranscript}
+                  onClick={handleCopyTranscript}
+                  disabled={!hasTranscriptText}
+                  aria-label="Copy all transcript text"
+                  title="Copy full transcript"
+                >
+                  <span className="overlay-transcript-copy-state" aria-hidden="true">
+                    <CopyIcon size={14} />
+                    <span className="overlay-transcript-copy-label">Copy all</span>
+                  </span>
+                  <span className="overlay-transcript-copy-state overlay-transcript-copy-confirmation" aria-hidden="true">
+                    <CheckCircleIcon size={14} />
+                    <span className="overlay-transcript-copy-label">Copied!</span>
+                  </span>
+                </button>
+                <span className="overlay-transcript-accessible-text" role="status">{copiedTranscript ? 'Transcript copied' : ''}</span>
+              </>
+            )}
           </div>
 
-          {isAutoScanEnabled && isCardVisible && (
-            <div
-              style={styles.autoScanHeaderIndicator}
-              title={`Auto answer scan active: ${isAutoScanningNow ? 'Analyzing screen…' : `next check in ${autoScanCountdown}s`}`}
-            >
-              <BoltFilled size={12} color="#38bdf8" />
-              <span style={styles.autoScanHeaderTimer}>
-                {isAutoScanningNow ? 'Scanning…' : `${autoScanCountdown}s`}
-              </span>
-            </div>
-          )}
+          {!transcriptHeader && autoScanIndicator}
 
           {/* Controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: 'auto', paddingLeft: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: 'auto', paddingLeft: 'var(--overlay-controls-inset, 8px)' }}>
             <button
               onClick={() => setIsCardVisible(!isCardVisible)}
               style={{ ...styles.controlBtn, color: '#aaa', ...({ WebkitAppRegion: 'no-drag' } as any) }}
@@ -2613,23 +2634,16 @@ const Overlay: React.FC = () => {
           </div>
 
           {/* Collapsed Pill Media Controls */}
-          <div style={{
+          <div inert={isCardVisible || showSettings} style={{
             position: 'absolute',
             left: '50%',
             transform: !isCardVisible ? 'translateX(-50%)' : 'translateX(-50%) scale(0.75)',
             opacity: !isCardVisible ? 1 : 0,
             pointerEvents: !isCardVisible ? 'auto' : 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '3px',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '999px',
-            padding: '2px 5px',
             zIndex: 10,
             transition: 'opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
           }}>
-            {!isCardVisible && <TranscriptionButton listening={isListening} onClick={toggleTranscription} compact />}
+            {!isCardVisible && transcriptionPlayback}
           </div>
         </div>
 
@@ -2741,16 +2755,17 @@ const Overlay: React.FC = () => {
                       }}>
                         <div
                           className={isUser ? 'cluely-user-message' : undefined}
+                          dir="auto"
                           style={{
                             ...styles.bubble,
                             ...(!isUser ? styles.solutionBubble : {}),
                             flex: 0,
                             backgroundColor: isUser ? 'transparent' : 'transparent',
                             background: isUser
-                              ? 'linear-gradient(180deg, #0077c2 0%, #005085 100%)'
+                              ? 'linear-gradient(180deg, var(--message-top) 0%, var(--message-bottom) 100%)'
                               : 'transparent',
                             backgroundImage: isUser
-                              ? 'linear-gradient(180deg, #0077c2 0%, #005085 100%)'
+                              ? 'linear-gradient(180deg, var(--message-top) 0%, var(--message-bottom) 100%)'
                               : 'none',
                             border: isUser ? 'none' : '0',
                             borderTop: isUser ? 'none' : undefined,
@@ -2758,11 +2773,11 @@ const Overlay: React.FC = () => {
                             backdropFilter: 'none',
                             WebkitBackdropFilter: 'none',
                             boxShadow: isUser
-                              ? '0 6px 14px rgba(0, 0, 0, 0.18), 0 0 0 0.5px #0077c2, inset 0 -1px #005085, inset 0 0.5px #7dd3fc'
+                              ? '0 6px 14px rgba(0, 0, 0, 0.18), 0 0 0 0.5px var(--message-top), inset 0 -1px var(--message-bottom), inset 0 0.5px var(--message-highlight)'
                               : 'none',
                             color: isUser ? 'var(--foreground, #ffffff)' : 'rgba(255, 255, 255, 0.95)',
                             opacity: isSystem ? 0.9 : 1,
-                            textAlign: 'left',
+                            textAlign: 'start',
                             borderWidth: '0',
                             borderStyle: 'solid',
                             borderRadius: isUser
@@ -2839,7 +2854,7 @@ const Overlay: React.FC = () => {
                 })}
 
                 {streamingResponse && (
-                  <div style={{
+                  <div dir="auto" style={{
                     ...styles.thinkingContainer,
                     color: 'rgba(255, 255, 255, 0.94)',
                     animation: 'fadeIn 0.2s ease-out',
@@ -2857,8 +2872,8 @@ const Overlay: React.FC = () => {
                     <span style={styles.thinkingShimmer}>
                       {(isAnswerOnlyMode
                         ? thinkingTextsAnswerOnly
-                        : isSmartMode
-                          ? thinkingTextsSmart
+                        : isReasoningMode
+                          ? thinkingTextsBalanced
                           : thinkingTextsDefault)[thinkingStep]}
                     </span>
                   </div>
@@ -2929,39 +2944,6 @@ const Overlay: React.FC = () => {
 
             {/* --- FOOTER (INPUT & MODES) --- */}
             <div style={styles.footer}>
-              {isLectureContextEnabled && transcriptLog.trim().length > 0 && (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  margin: '0 8px 8px 8px',
-                  padding: '5px 10px',
-                  borderRadius: '8px',
-                  background: 'rgba(16, 185, 129, 0.06)',
-                  border: '1px solid rgba(16, 185, 129, 0.2)',
-                  width: 'fit-content',
-                  animation: 'fadeIn 0.3s ease-out',
-                }}>
-                  <div style={{
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    backgroundColor: '#10b981',
-                    animation: 'pulse 2s infinite',
-                  }} />
-                  <span style={{
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    color: '#34d399',
-                    letterSpacing: '0.05em',
-                    fontFamily: '"Inter", sans-serif',
-                    textTransform: 'uppercase',
-                  }}>
-                    Lecture Context Connected
-                  </span>
-                </div>
-              )}
-
               {messages.length === 0 && !isThinking && (
                 <div style={styles.presetQuestions}>
                   {[
@@ -3032,6 +3014,7 @@ const Overlay: React.FC = () => {
 
                     <textarea
                       ref={chatInputRef}
+                      dir="auto"
                       value={inputText}
                       onChange={(e) => {
                         setInputText(e.target.value);
@@ -3185,7 +3168,7 @@ const Overlay: React.FC = () => {
                         title={isThinking ? 'Cancel response' : 'Send message'}
                         style={{
                           ...styles.sendBtn,
-                          ...getSendButtonStyles(),
+                          ...chatSendButtonStyles,
                           height: 'var(--chat-send-size)',
                           width: 'var(--chat-send-size)',
                           opacity: 1,
@@ -3199,7 +3182,7 @@ const Overlay: React.FC = () => {
                         }}
                         onMouseLeave={(e) => {
                           Object.assign(e.currentTarget.style, {
-                            ...getSendButtonStyles(),
+                            ...chatSendButtonStyles,
                             transform: 'scale(1)',
                             filter: 'none',
                           });
@@ -3233,20 +3216,7 @@ const Overlay: React.FC = () => {
             pointerEvents: isCardVisible ? 'auto' : 'none',
             transition: 'opacity 0.2s ease',
           }}>
-            {/* --- MEDIA CONTROLS --- */}
-            <div className="overlay-transcript-controls">
-              <TranscriptionButton listening={isListening} onClick={toggleTranscription} />
-              <button
-                type="button"
-                className="overlay-action-button overlay-input-surface overlay-transcript-copy"
-                onClick={handleCopyTranscript}
-                disabled={!hasTranscriptText}
-                title="Copy full transcript"
-              >
-                {copiedTranscript ? <CheckCircleIcon size={16} /> : <CopyIcon size={16} />}
-                <span aria-live="polite">{copiedTranscript ? 'Copied!' : 'Copy all'}</span>
-              </button>
-            </div>
+            {autoScanIndicator && <div className="overlay-transcript-scan">{autoScanIndicator}</div>}
 
             {/* Text Stream */}
             <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -3255,7 +3225,7 @@ const Overlay: React.FC = () => {
                 ref={transcriptScrollRef}
                 style={styles.transcriptContent}
               >
-                {transcriptSegments.length === 0 && !isListening ? (
+                {transcriptSegments.length === 0 && !isListening && !isTranscriptionPaused ? (
                   <div style={styles.transcriptEmpty}>
                     <div style={{ marginBottom: '12px', opacity: 0.5, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <MicIcon size={40} />
@@ -3305,7 +3275,7 @@ const Overlay: React.FC = () => {
                           gap: '8px',
                           width: '100%',
                         }}>
-                          <div className="cluely-user-message transcript-message" style={{ ...styles.bubble, ...styles.transcriptBubble }}>
+                          <div dir="auto" className="cluely-user-message transcript-message" style={{ ...styles.bubble, ...styles.transcriptBubble }}>
                             {seg.text}
                           </div>
                           <button
@@ -3346,7 +3316,7 @@ const Overlay: React.FC = () => {
                         </div>
                       </div>
                     ))}
-                    {isListening && (
+                    {(isListening || isTranscriptionPaused) && (
                       <div style={{
                         display: 'flex',
                         flexDirection: 'column',
@@ -3364,8 +3334,10 @@ const Overlay: React.FC = () => {
                           gap: '8px',
                           width: '100%',
                         }}>
-                          <div className="cluely-user-message transcript-message" style={{ ...styles.bubble, ...styles.transcriptBubble }}>
-                            {interimTranscript || 'Listening...'}
+                          <div dir="auto" className="cluely-user-message transcript-message" style={{ ...styles.bubble, ...styles.transcriptBubble }}>
+                            {isTranscriptionPaused
+                              ? <span className="overlay-transcript-listening">Transcription paused</span>
+                              : <LiveTranscriptText text={interimTranscript} />}
                           </div>
                         </div>
                       </div>
@@ -3458,6 +3430,21 @@ const Overlay: React.FC = () => {
           </div>
 
           <div style={styles.dotsMenuDivider} />
+
+          <div style={styles.dotsMenuToggleRow}>
+            <MenuRowIcon Icon={CircleQuestionIcon} />
+            <div style={styles.dotsMenuRowLabelGroup}>
+              <span style={styles.dotsMenuRowLabel}>Reasoning</span>
+              <span style={styles.dotsMenuRowHint}>
+                {isReasoningMode ? 'Balanced thinking · medium' : 'Off · minimal thinking'}
+              </span>
+            </div>
+            <DotsMenuToggle
+              checked={isReasoningMode}
+              ariaLabel="Reasoning"
+              onChange={() => setIsReasoningMode((prev) => !prev)}
+            />
+          </div>
 
           <div style={styles.dotsMenuToggleRow}>
             <MenuRowIcon Icon={!isDetectable ? EyeClosedIcon : EyeFilledIcon} />
@@ -3700,7 +3687,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: '6px',
     transition: 'all 0.15s cubic-bezier(0.22, 0.61, 0.36, 1)',
     color: '#aaa',
-    minWidth: '28px',
+    minWidth: 'var(--overlay-control-width, 28px)',
     height: '28px'
   },
   controlBtnCircle: {
@@ -3787,41 +3774,14 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '6px',
+    padding: 'var(--overlay-settings-padding, 6px)',
     borderRadius: '50%',
     transition: 'all 0.15s cubic-bezier(0.22, 0.61, 0.36, 1)',
     color: '#aaa',
-    width: '32px',
+    width: 'var(--overlay-settings-width, 32px)',
     height: '32px',
-    marginRight: '4px',
+    marginRight: 'var(--overlay-settings-margin, 4px)',
     boxShadow: 'none'
-  },
-  tab: {
-    fontSize: '13px',
-    fontWeight: 500,
-    cursor: 'pointer',
-    padding: '4px 12px',
-    borderRadius: '999px',
-    transition: 'all 0.2s ease',
-    textTransform: 'none' as const,
-    letterSpacing: '0.01em',
-    lineHeight: '1.4',
-    position: 'relative',
-    fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    whiteSpace: 'nowrap' as const
-  },
-  tabActive: {
-    color: '#fff',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    border: '1px solid rgba(220, 220, 220, 0.5)',
-    fontWeight: 500,
-    boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
-  },
-  tabInactive: {
-    color: 'rgba(255, 255, 255, 0.5)',
-    backgroundColor: 'transparent',
-    border: '1px solid transparent',
-    fontWeight: 500
   },
   addContextBtn: {
     marginLeft: 'auto',
@@ -4120,7 +4080,7 @@ const styles: Record<string, React.CSSProperties> = {
   dotsMenuPanel: {
     position: 'fixed',
     minWidth: '272px',
-    background: 'rgba(22, 22, 26, 0.98)',
+    background: 'var(--overlay-menu-background)',
     border: '1px solid rgba(255, 255, 255, 0.12)',
     borderRadius: '12px',
     boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',

@@ -59,53 +59,121 @@ body {
   color: var(--text-muted);
 }
 
-/* Primary action button. Same treatment as the "Install HeySolvely" CTA on
-   the marketing site (Website/src/index.css → .hero-cta-btn). */
+@property --primary-button-glow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.65;
+}
+
+@property --primary-button-glow-reach {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 72%;
+}
+
+.btn-primary,
+.onboarding-preview {
+  box-sizing: border-box;
+  width: min(100%, 260px);
+  min-height: 42px;
+  border-radius: 14px;
+}
+
 .btn-primary {
-  height: 46px;
-  padding: 13px 20px;
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  gap: 12px;
+  height: 42px;
+  padding: 0 16px;
+  border: 0;
+  background-color: var(--primary-button-color, #0096f3);
+  background-image:
+    radial-gradient(
+      ellipse 70% 115% at 62% 118%,
+      rgb(var(--primary-button-glow-rgb, 205 242 255) / var(--primary-button-glow, 0.65)),
+      rgb(var(--primary-button-glow-rgb, 205 242 255) / calc(var(--primary-button-glow, 0.65) * 0.4)) 42%,
+      transparent var(--primary-button-glow-reach, 72%)
+    ),
+    linear-gradient(
+      180deg,
+      var(--primary-button-color, #0096f3) 0%,
+      var(--primary-button-mid, #1eacf8) 54%,
+      var(--primary-button-bottom, #54c5ff) 100%
+    );
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(16, 24, 40, 0.06);
   color: #fff;
+  font: 500 14px/1.4 "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
   cursor: pointer;
+  transition:
+    box-shadow 180ms ease,
+    --primary-button-glow 240ms ease, --primary-button-glow-reach 240ms ease;
+}
 
-  border: none;
-  border-radius: 10px;
-  background-color: #0096F3;
+.btn-primary > svg {
+  flex: none;
+}
+
+.btn-primary:enabled:is(:hover, :focus-visible) {
+  --primary-button-glow: 1;
+  --primary-button-glow-reach: 100%;
+}
+
+.btn-primary:enabled:hover {
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, 0.06), 0 3px 7px rgba(16, 24, 40, 0.1);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--primary-button-focus, #153354);
+  outline-offset: 3px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary {
+    transition: none;
+  }
+}
+
+.btn-primary.btn-primary--sky {
+  background-color: #2d9fe8;
   background-blend-mode: overlay, normal;
   background-image:
     radial-gradient(
       101.79% 101.79% at 65.61% 81.79%,
-      rgba(255, 255, 255, 0.6) 0px,
-      rgba(255, 255, 255, 0) 100%
+      rgb(255 255 255 / calc(0.6 + (var(--primary-button-glow, 0.65) - 0.65) * 0.5)),
+      transparent
     ),
-    radial-gradient(114.65% 114.65% at 9.73% 17.27%, rgb(56, 189, 248) 0px, rgba(0, 150, 243) 100%);
-  box-shadow:
-    0 8px 24px 0 rgba(0, 150, 243, 0.45),
-    inset -3px -3px 4px 0 rgba(224, 242, 254, 0.4),
-    inset 4px 4px 4px 0 rgba(0, 119, 194, 0.15);
-  transition:
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.2s ease,
-    background-color 0.2s ease;
+    radial-gradient(114.65% 114.65% at 9.73% 17.27%, #60b9f4, #2d9fe8);
+  gap: 8px;
+  padding: 0 12px;
+  font-weight: 600;
+  line-height: 20px;
+  transition: none;
 }
 
-.btn-primary:hover {
-  transform: scale(1.03);
+.btn-primary.btn-primary--sky,
+.btn-primary.btn-primary--sky:enabled:hover {
   box-shadow:
-    0 12px 30px 0 rgba(0, 150, 243, 0.65),
-    inset -3px -3px 4px 0 rgba(224, 242, 254, 0.5),
-    inset 4px 4px 4px 0 rgba(0, 119, 194, 0.25);
+    inset 0 1px 1px rgb(255 255 255 / 0.2),
+    inset 0 6px 12px rgb(255 255 255 / 0.12),
+    0 1.5px 3px rgb(19 55 84 / 0.24);
 }
 
-.btn-primary:active {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary.btn-primary--sky {
+    transition: transform 160ms ease-out, --primary-button-glow 240ms ease;
+  }
+
+  .btn-primary.btn-primary--sky:enabled:active {
+    transform: scale(0.97);
+  }
 }
 
 .btn-stack {

@@ -1,6 +1,6 @@
 {
-  "name": "folder-app",
   "version": "1.0.1",
+  "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",
   "type": "module",
@@ -15,6 +15,7 @@
     "start": "electron ."
   },
   "dependencies": {
+    "@fontsource/inter": "5.3.0",
     "@fontsource/open-runde": "5.3.0",
     "@supabase/supabase-js": "^2.108.2",
     "react": "^19.2.7",

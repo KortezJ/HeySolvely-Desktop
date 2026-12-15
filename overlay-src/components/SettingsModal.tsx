@@ -11,6 +11,8 @@ interface SettingsProps {
   audioSource?: LectureAudioSource;
   onAudioSourceChange?: (source: LectureAudioSource) => void;
   audioError?: string;
+  lectureContextEnabled: boolean;
+  onLectureContextChange: (enabled: boolean) => void;
 }
 
 const SettingsModal: React.FC<SettingsProps> = ({
@@ -21,6 +23,8 @@ const SettingsModal: React.FC<SettingsProps> = ({
   audioSource,
   onAudioSourceChange,
   audioError = '',
+  lectureContextEnabled,
+  onLectureContextChange,
 }) => {
   const [backgroundTheme, setBackgroundTheme] = useState(() => localStorage.getItem('background_theme') || 'transparent');
   const [overlayScale, setOverlayScale] = useState(() => parseFloat(localStorage.getItem('overlay_scale') || '1.0'));
@@ -241,8 +245,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
 
               <div style={styles.divider} />
 
-              {/* Transcript Audio */}
-              <div style={styles.sectionHeader}>Transcript Audio</div>
+              <div style={styles.sectionHeader}>Transcript</div>
 
               <div style={styles.settingRowHorizontal}>
                 <div style={styles.cardHeader}>
@@ -279,6 +282,35 @@ const SettingsModal: React.FC<SettingsProps> = ({
                   : 'Microphone captures the room or your voice through the selected input device.'}
               </div>
               {audioError ? <div style={styles.audioError}>{audioError}</div> : null}
+
+              <div style={styles.settingRowHorizontal}>
+                <div style={styles.cardHeader}>
+                  <span id="overlay-lecture-context-label" style={styles.cardLabel}>Lecture Context</span>
+                  <span id="overlay-lecture-context-hint" style={styles.cardHint}>Use recent transcript text to help answer questions.</span>
+                </div>
+                <div
+                  role="group"
+                  aria-labelledby="overlay-lecture-context-label"
+                  aria-describedby="overlay-lecture-context-hint"
+                  style={{ ...styles.segmentedContainer, flexShrink: 0 }}
+                >
+                  {[true, false].map((enabled) => (
+                    <button
+                      key={String(enabled)}
+                      type="button"
+                      aria-pressed={lectureContextEnabled === enabled}
+                      onClick={() => onLectureContextChange(enabled)}
+                      style={{
+                        ...styles.segmentedBtn,
+                        outline: undefined,
+                        ...(lectureContextEnabled === enabled ? styles.segmentedBtnActive : {}),
+                      }}
+                    >
+                      {enabled ? 'On' : 'Off'}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div style={styles.divider} />
 

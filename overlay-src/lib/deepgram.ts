@@ -3,6 +3,8 @@
  * Deepgram WebSocket integration for real-time transcription
  */
 
+import { getTranscriptionQuery } from '../../shared/transcriptionLanguages.js';
+
 export type LectureAudioSource = 'microphone' | 'system';
 
 export type TranscriptionLanguage = string;
@@ -109,11 +111,13 @@ export class DeepgramService {
         return;
       }
 
-      const url = `wss://api.deepgram.com/v1/listen?model=nova-2&language=${encodeURIComponent(this.language)}&smart_format=true&interim_results=true`;
+      const url = `wss://api.deepgram.com/v1/listen?${getTranscriptionQuery(this.language)}`;
 
-      this.socket = new WebSocket(url, ['bearer', token]);
+      const socket = new WebSocket(url, ['bearer', token]);
+      this.socket = socket;
 
-      this.socket.onopen = () => {
+      socket.onopen = () => {
+        if (this.socket !== socket) return;
         console.log(`Deepgram WebSocket connected (language: ${this.language}, source: ${audioOptions.source})`);
 
         const mimeType = this.pickRecorderMimeType();
@@ -122,15 +126,16 @@ export class DeepgramService {
           : new MediaRecorder(stream);
 
         this.mediaRecorder.ondataavailable = (event) => {
-          if (event.data.size > 0 && this.socket && this.socket.readyState === WebSocket.OPEN) {
-            this.socket.send(event.data);
+          if (event.data.size > 0 && this.socket === socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(event.data);
           }
         };
 
         this.mediaRecorder.start(250);
       };
 
-      this.socket.onmessage = (message) => {
+      socket.onmessage = (message) => {
+        if (this.socket !== socket) return;
         const data = JSON.parse(message.data) as DeepgramResult;
         if (data.channel?.alternatives[0]) {
           const transcript = data.channel.alternatives[0].transcript;
@@ -140,15 +145,17 @@ export class DeepgramService {
         }
       };
 
-      this.socket.onerror = (error) => {
+      socket.onerror = (error) => {
+        if (this.socket !== socket) return;
         console.error('Deepgram WebSocket error:', error);
         this.onError(error);
       };
 
-      this.socket.onclose = (event) => {
+      socket.onclose = (event) => {
         console.log('Deepgram WebSocket closed', event.reason);
       };
     } catch (err) {
+      if (generation !== this.captureGeneration) return;
       console.error('Failed to start Deepgram:', err);
       this.stop();
       this.onError(err);

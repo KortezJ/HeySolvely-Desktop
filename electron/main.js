@@ -25,6 +25,12 @@ import {
 } from '../shared/sessionProtocol.js';
 import { isTranscriptionLanguage } from '../shared/transcriptionLanguages.js';
 import { compareVersions, releaseVersion } from '../shared/appVersion.js';
+import { isResponseLanguage } from '../shared/responseLanguages.js';
+import {
+  checkForUpdates,
+  downloadUpdate,
+  installUpdate,
+} from './updateManager.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -101,7 +107,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
 const DESKTOP_AUTH_PROTOCOLS = new Set(['heysolvely:', 'heysolvely-dev:']);
-const DEFAULT_AUTH_WEB_URL = 'https://heysolvely.com/desktop-auth';
+const DEFAULT_AUTH_WEB_URL = 'https://www.heysolvely.com/desktop-auth';
 // Local auth pages are allowed only for the Vite development ports used by the
 // website and local auth pages. Packaged builds still fall back to the production
 // auth page unless an explicitly configured HTTPS HeySolvely URL is supplied.
@@ -127,6 +133,43 @@ const MAX_ASSISTANT_TEXT_CHARS = 250_000;
 const MAX_ASSISTANT_IMAGE_CHARS = 12_000_000;
 
 const overlayRequestState = new Map();
+let pendingUpdateManifest = null;
+let downloadedUpdate = null;
+
+function updateContext() {
+  let executablePath = process.execPath;
+  try {
+    executablePath = app.getPath('exe');
+  } catch {
+    // Electron exposes the executable path after startup on supported builds;
+    // process.execPath remains a safe fallback for development diagnostics.
+  }
+  return {
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    tempDirectory: app.getPath('temp'),
+    executablePath,
+  };
+}
+
+async function stageUpdateInBackground() {
+  if (!app.isPackaged || process.platform !== 'win32' || downloadedUpdate) return;
+  try {
+    const result = await checkForUpdates(updateContext());
+    if (!result.ok || !result.available || !result.canInstall) return;
+    pendingUpdateManifest = result.manifest;
+    downloadedUpdate = await downloadUpdate({
+      manifest: result.manifest,
+      tempDirectory: app.getPath('temp'),
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:update-ready', { version: downloadedUpdate.version });
+    }
+  } catch (error) {
+    console.warn('[update] Background update check failed:', error?.message || error);
+  }
+}
 
 if (hasSingleInstanceLock) {
   app.on('second-instance', (_event, commandLine) => {
@@ -333,8 +376,10 @@ function saveSettingsPreference(patch = {}) {
     const current = loadSettingsPreference();
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, JSON.stringify({ ...current, ...patch }, null, 2), 'utf8');
+    return true;
   } catch (err) {
     console.error('[settings] Failed to save preferences:', err);
+    return false;
   }
 }
 
@@ -345,6 +390,9 @@ function normalizeResponsePreferences(values) {
   }
   if (typeof values?.customInstructions === 'string') {
     preferences.customInstructions = values.customInstructions.slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS);
+  }
+  if (isResponseLanguage(values?.responseLanguage)) {
+    preferences.responseLanguage = values.responseLanguage;
   }
   return preferences;
 }
@@ -464,7 +512,9 @@ function hideOverlayWindow() {
 }
 
 /** @type {{ source: string, deviceId?: string }} */
-let lectureAudioPrefs = { source: 'system' };
+let lectureAudioSource = ['system', 'microphone'].includes(initialSettings.lectureAudioSource)
+  ? initialSettings.lectureAudioSource
+  : null;
 
 const DEFAULT_OVERLAY_KEYBINDS = {
   toggleOverlay: 'CommandOrControl+Shift+Space',
@@ -620,11 +670,18 @@ function buildAuthWebUrl(view = 'sign-in', provider = 'google', codeChallenge = 
   const configuredEnvValue = String(process.env.VITE_AUTH_WEB_URL || '').trim();
   const configuredValue = configuredEnvValue || DEFAULT_AUTH_WEB_URL;
   const isLocalConfiguredUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(configuredValue);
+  const isDesktopRendererTarget = (() => {
+    if (!devServerUrl || !isLocalConfiguredUrl) return false;
+    try {
+      return new URL(configuredValue).origin === new URL(devServerUrl).origin;
+    } catch {
+      return false;
+    }
+  })();
   // Packaged builds must never send users to a local Vite server that may not
-  // be running. Non-packaged local runs should honor VITE_AUTH_WEB_URL even
-  // when started with `npm start`, so auth testing cannot silently jump to the
-  // production domain.
-  const configured = isLocalConfiguredUrl && app.isPackaged
+  // be running. A local auth URL that points at the desktop renderer itself is
+  // also invalid, because it would load the desktop dashboard in the browser.
+  const configured = isLocalConfiguredUrl && (app.isPackaged || isDesktopRendererTarget)
     ? DEFAULT_AUTH_WEB_URL
     : configuredValue;
   let url;
@@ -641,6 +698,7 @@ function buildAuthWebUrl(view = 'sign-in', provider = 'google', codeChallenge = 
     && allowedProductionHost
     || url.protocol === 'http:' && LOCAL_AUTH_WEB_HOSTS.has(url.host);
   if (!allowed) url = new URL(DEFAULT_AUTH_WEB_URL);
+  if (!url.pathname || url.pathname === '/') url.pathname = '/desktop-auth';
 
   url.searchParams.set('product', 'heysolvely');
   url.searchParams.set('protocol', url.protocol === 'http:' ? 'heysolvely-dev' : 'heysolvely');
@@ -831,7 +889,7 @@ function createMainWindow({ hideFromSystem: hideChrome = false } = {}) {
     resizable: true,
     maximizable: true,
     minimizable: true,
-    frame: true,
+    frame: false,
     title: 'HeySolvely',
     backgroundColor: '#0b0b0e',
     show: false,
@@ -847,6 +905,14 @@ function createMainWindow({ hideFromSystem: hideChrome = false } = {}) {
   });
 
   win.removeMenu();
+  // Any legacy window.open calls from the renderer must leave Electron too.
+  // This keeps checkout, pricing, and account pages in the user's default browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('mailto:')) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
   win.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -939,6 +1005,76 @@ async function restart() {
 
 ipcMain.handle('app:restart', () => restart());
 
+ipcMain.handle('app:get-version', () => app.getVersion());
+
+ipcMain.handle('app:update-check', async () => {
+  if (downloadedUpdate) {
+    return {
+      ok: true,
+      available: true,
+      ready: true,
+      canInstall: true,
+      currentVersion: app.getVersion(),
+      remoteVersion: downloadedUpdate.version,
+      manifest: pendingUpdateManifest,
+    };
+  }
+  const result = await checkForUpdates(updateContext());
+  pendingUpdateManifest = result.ok && result.available ? result.manifest : null;
+  downloadedUpdate = null;
+  return result;
+});
+
+ipcMain.handle('app:update-download', async () => {
+  if (downloadedUpdate) return downloadedUpdate;
+  let manifest = pendingUpdateManifest;
+  if (!manifest) {
+    const check = await checkForUpdates(updateContext());
+    if (!check.ok || !check.available) return check;
+    if (!check.canInstall) {
+      return { ...check, ok: false, error: 'Updates can only be installed from a packaged Windows build.' };
+    }
+    manifest = check.manifest;
+    pendingUpdateManifest = manifest;
+  }
+
+  const context = updateContext();
+  if (!context.isPackaged || context.platform !== 'win32') {
+    return { ok: false, error: 'Updates can only be installed from a packaged Windows build.' };
+  }
+
+  try {
+    downloadedUpdate = await downloadUpdate({
+      manifest,
+      tempDirectory: context.tempDirectory,
+    });
+    return downloadedUpdate;
+  } catch (error) {
+    downloadedUpdate = null;
+    return {
+      ok: false,
+      error: error?.message || 'Could not download the update.',
+    };
+  }
+});
+
+ipcMain.handle('app:update-install', () => {
+  const context = updateContext();
+  const result = installUpdate({
+    downloadedPath: downloadedUpdate?.path,
+    targetPath: context.executablePath,
+    isPackaged: context.isPackaged,
+    platform: context.platform,
+    pid: process.pid,
+  });
+  if (result.ok) {
+    downloadedUpdate = null;
+    pendingUpdateManifest = null;
+    setTimeout(() => app.quit(), 120);
+  }
+  return result;
+});
+
 // Full process relaunch. Window chrome such as `type` and `skipTaskbar` is
 // fixed at construction, so changes to it only apply on a clean start.
 ipcMain.handle('app:relaunch', () => {
@@ -1025,9 +1161,31 @@ ipcMain.handle('settings:set-auto-launch', (_e, enabled) => {
 // Window controls for the custom title bar.
 ipcMain.on('window:minimize', (e) => BrowserWindow.fromWebContents(e.sender)?.minimize());
 ipcMain.on('window:close', (e) => BrowserWindow.fromWebContents(e.sender)?.close());
+ipcMain.on('window:set-dashboard-size-locked', (event, locked) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win !== mainWindow || typeof locked !== 'boolean' || win.isResizable() === !locked) return;
+
+  if (locked) {
+    if (win.isMaximized()) win.unmaximize();
+    const bounds = win.getBounds();
+    const { workArea } = screen.getDisplayMatching(bounds);
+    const width = Math.min(960, workArea.width);
+    const height = Math.min(636, workArea.height);
+    win.setBounds({
+      x: Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width)),
+      y: Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height)),
+      width,
+      height,
+    });
+  }
+
+  win.setResizable(!locked);
+  win.setMaximizable(!locked);
+  win.setFullScreenable(!locked);
+});
 ipcMain.on('window:toggle-maximize', (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  if (!win) return;
+  if (!win?.isResizable()) return;
   if (win.isMaximized()) win.unmaximize();
   else win.maximize();
 });
@@ -1172,7 +1330,7 @@ function endOverlaySession() {
 function registerAuthIpc() {
   ipcMain.handle('settings:check-for-updates', async () => {
     try {
-      const response = await net.fetch('https://api.github.com/repos/KortezJ/Test-Saas/releases/tags/latest', {
+      const response = await net.fetch('https://api.github.com/repos/KortezJ/HeySolvely-Desktop/releases/tags/latest', {
         headers: { Accept: 'application/vnd.github+json' },
         signal: AbortSignal.timeout(10000),
       });
@@ -1185,7 +1343,7 @@ function registerAuthIpc() {
       return { status: 'unavailable' };
     }
   });
-  ipcMain.handle('settings:open-release', () => shell.openExternal('https://github.com/KortezJ/Test-Saas/releases/tag/latest'));
+  ipcMain.handle('settings:open-release', () => shell.openExternal('https://github.com/KortezJ/HeySolvely-Desktop/releases/tag/latest'));
   ipcMain.handle('auth:configure', (event, rawConfig) => {
     if (mainWindow && BrowserWindow.fromWebContents(event.sender) !== mainWindow) return false;
     desktopSupabaseConfig = normalizeSupabaseConfig(rawConfig);
@@ -1414,38 +1572,55 @@ function registerOverlayIpc() {
     }
   });
 
-  ipcMain.handle('lectureAudio:getPrefs', () => lectureAudioPrefs);
+  ipcMain.handle('lectureAudio:getPrefs', (event) =>
+    isAssistantWindow(event.sender) ? { source: lectureAudioSource } : null,
+  );
   ipcMain.handle('settings:get-response-preferences', (event) =>
     mainWindow?.webContents === event.sender ? responsePreferences : null,
   );
   ipcMain.handle('settings:set-response-preferences', (event, values) => {
     const fromDashboard = mainWindow?.webContents === event.sender;
     if (!fromDashboard && overlayWindow?.webContents !== event.sender) return { ok: false };
+    if (values?.responseLanguage !== undefined && !isResponseLanguage(values.responseLanguage)) {
+      return { ok: false, error: 'Choose a supported response language.' };
+    }
     const incoming = normalizeResponsePreferences(values);
     // The overlay can import its old local settings, but dashboard edits take precedence.
     const next = fromDashboard
       ? { ...responsePreferences, ...incoming }
       : { ...incoming, ...responsePreferences };
     if (Object.keys(next).some((key) => next[key] !== responsePreferences[key])) {
+      if (!saveSettingsPreference({ responsePreferences: next })) {
+        return { ok: false, error: 'Could not save response preferences.' };
+      }
       responsePreferences = next;
-      saveSettingsPreference({ responsePreferences });
     }
     return { ok: true };
   });
-  ipcMain.handle('lectureAudio:getLanguage', () => transcriptionLanguage);
-  ipcMain.handle('lectureAudio:setLanguage', (_event, language) => {
-    if (!isTranscriptionLanguage(language)) return { ok: false };
+  ipcMain.handle('lectureAudio:getLanguage', (event) =>
+    isAssistantWindow(event.sender) ? transcriptionLanguage : null,
+  );
+  ipcMain.handle('lectureAudio:setLanguage', (event, language) => {
+    if (mainWindow?.webContents !== event.sender || !isTranscriptionLanguage(language)) return { ok: false };
+    if (transcriptionLanguage === language) return { ok: true };
+    if (!saveSettingsPreference({ transcriptionLanguage: language })) {
+      return { ok: false, error: 'Could not save the transcript language.' };
+    }
     transcriptionLanguage = language;
-    saveSettingsPreference({ transcriptionLanguage });
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.webContents.send('lectureAudio:languageChanged', language);
     }
     return { ok: true };
   });
-  ipcMain.handle('lectureAudio:setPrefs', (_e, prefs) => {
-    if (prefs && typeof prefs === 'object') {
-      lectureAudioPrefs = { ...lectureAudioPrefs, ...prefs };
+  ipcMain.handle('lectureAudio:setPrefs', (event, prefs) => {
+    const source = prefs?.source;
+    if (!isAssistantWindow(event.sender) || !['system', 'microphone'].includes(source)) return { ok: false };
+    if (lectureAudioSource === source) return { ok: true };
+    if (!saveSettingsPreference({ lectureAudioSource: source })) {
+      return { ok: false, error: 'Could not save the transcript audio source.' };
     }
+    lectureAudioSource = source;
+    sendToAssistantWindows('lectureAudio:sync-from-main', source);
     return { ok: true };
   });
 
@@ -1562,6 +1737,7 @@ function registerOverlayIpc() {
     const preparedPrompt = buildOverlayPrompt({
       ...request,
       ...(source === 'overlay' ? responsePreferences : {}),
+      responseLanguage: responsePreferences.responseLanguage ?? 'auto',
       text,
       transcriptData: [request.transcriptData, requestContext].filter(Boolean).join('\n').slice(-MAX_ASSISTANT_TEXT_CHARS),
     });
@@ -1585,7 +1761,7 @@ function registerOverlayIpc() {
         system: preparedPrompt.system,
         user: preparedPrompt.user,
         imageBase64: request.imageBase64,
-        isSmart: Boolean(request.isSmart),
+        thinkingLevel: request.thinkingLevel === 'medium' ? 'medium' : 'minimal',
         isAnswerOnly: Boolean(request.isAnswerOnly),
         responseStyle: preparedPrompt.responseStyle,
         fetchImpl: net.fetch.bind(net),
@@ -1791,6 +1967,11 @@ app.whenReady().then(() => {
   const startupDeepLink = process.argv.find((argument) => isDesktopAuthUrl(argument));
   void boot().then(() => {
     if (startupDeepLink) handleDesktopAuthDeepLink(startupDeepLink);
+    // Download updates quietly after the first window is ready. The user only
+    // needs to restart from Settings; they never need to visit a download page.
+    setTimeout(() => {
+      void stageUpdateInBackground();
+    }, 10_000);
   });
 
   app.on('activate', () => {

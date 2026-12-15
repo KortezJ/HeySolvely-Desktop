@@ -34,6 +34,7 @@ test('assistant adapter sends authenticated requests to the Supabase Edge Functi
     ...baseRequest,
     imageBase64: 'data:image/png;base64,AA==',
     autoScan: true,
+    thinkingLevel: 'medium',
     fetchImpl: async (url, init) => {
       assert.equal(url, 'https://rssgynevazhbaynpcxpp.supabase.co/functions/v1/assistant-ai');
       const headers = new Headers(init.headers);
@@ -43,6 +44,7 @@ test('assistant adapter sends authenticated requests to the Supabase Edge Functi
       assert.equal(body.requestId, 'request-123');
       assert.equal(body.autoScan, true);
       assert.equal(body.imageBase64, 'data:image/png;base64,AA==');
+      assert.equal(body.isSmart, true);
       return Response.json({ answer: '4', usage: { status: 'succeeded', successfulScan: true } });
     },
   });
@@ -95,4 +97,3 @@ test('capture policy clamps displays, selects the requested display, and keeps a
   assert.equal(resolveDesktopAudio({ requested: true, platform: 'win32' }), 'loopback');
   assert.equal(resolveDesktopAudio({ requested: true, platform: 'darwin' }), null);
 });
-
