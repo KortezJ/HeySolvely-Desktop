@@ -24,6 +24,7 @@ import {
   SESSION_EVENTS,
 } from '../shared/sessionProtocol.js';
 import { isTranscriptionLanguage } from '../shared/transcriptionLanguages.js';
+import { compareVersions, releaseVersion } from '../shared/appVersion.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -1169,6 +1170,22 @@ function endOverlaySession() {
 }
 
 function registerAuthIpc() {
+  ipcMain.handle('settings:check-for-updates', async () => {
+    try {
+      const response = await net.fetch('https://api.github.com/repos/KortezJ/Test-Saas/releases/tags/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) return { status: 'unavailable' };
+      const version = releaseVersion(await response.json());
+      const comparison = version ? compareVersions(version, app.getVersion()) : null;
+      if (comparison === null) return { status: 'unavailable' };
+      return { status: comparison > 0 ? 'available' : 'current', version };
+    } catch {
+      return { status: 'unavailable' };
+    }
+  });
+  ipcMain.handle('settings:open-release', () => shell.openExternal('https://github.com/KortezJ/Test-Saas/releases/tag/latest'));
   ipcMain.handle('auth:configure', (event, rawConfig) => {
     if (mainWindow && BrowserWindow.fromWebContents(event.sender) !== mainWindow) return false;
     desktopSupabaseConfig = normalizeSupabaseConfig(rawConfig);

@@ -33,6 +33,16 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Use a major.minor.patch app version.' }
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw 'The release tag must match package.json.'
+          }
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+
       - name: Install dependencies
         run: npm ci
 
@@ -68,6 +78,7 @@ jobs:
           }
           $signature = Get-AuthenticodeSignature -LiteralPath $expected
           if ($signature.Status -ne 'Valid') { throw 'The Windows executable does not have a valid Authenticode signature.' }
+          Copy-Item -LiteralPath $expected -Destination "release/HeySolvely-$env:APP_VERSION.exe"
 
       - name: Create patch notes
         shell: bash
@@ -82,17 +93,33 @@ jobs:
           {
             echo "# HeySolvely patch notes"
             echo
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              echo "Release: $GITHUB_REF_NAME"
-            else
-              echo "Build: $GITHUB_SHA"
-            fi
+            echo "Version: v$APP_VERSION"
             echo
             echo "Changes:"
             git log --format='- %s (%h)' "$range"
             echo
             echo "Commit: $GITHUB_SHA"
           } > release/patch-notes.md
+
+      - name: Publish versioned release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$APP_VERSION"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+              echo "Version $tag already belongs to another commit. Bump package.json before releasing."
+              exit 1
+            fi
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+          else
+            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
+          fi
 
       - name: Update rolling latest release
         if: github.ref == 'refs/heads/main'
@@ -103,22 +130,8 @@ jobs:
           set -euo pipefail
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
-            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely latest build" --notes-file release/patch-notes.md
+            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md
             gh release upload latest release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create latest release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --title "HeySolvely latest build" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
-          fi
-
-      - name: Publish GitHub release with patch notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $GITHUB_REF_NAME" --notes-file release/patch-notes.md
-            gh release upload "$GITHUB_REF_NAME" release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --title "HeySolvely $GITHUB_REF_NAME" --notes-file release/patch-notes.md --verify-tag
+            gh release create latest release/HeySolvely.exe --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
           fi

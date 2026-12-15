@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('app', {
   },
 
   settings: {
+    checkForUpdates: () => ipcRenderer.invoke('settings:check-for-updates'),
+    openRelease: () => ipcRenderer.invoke('settings:open-release'),
     getResponsePreferences: () => ipcRenderer.invoke('settings:get-response-preferences'),
     setResponsePreferences: (preferences) => ipcRenderer.invoke('settings:set-response-preferences', preferences),
     getHardwareAcceleration: () => ipcRenderer.invoke('settings:get-hardware-acceleration'),

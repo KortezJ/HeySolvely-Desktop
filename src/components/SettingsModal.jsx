@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { normalizeTranscriptionLanguage, TRANSCRIPTION_LANGUAGE_OPTIONS } from '../../shared/transcriptionLanguages.js';
+import { appVersion } from '../../shared/appVersion.js';
 import './SettingsModal.css';
 
 /* =========================================================================
@@ -609,12 +610,22 @@ export default function SettingsModal({
     setThemeDropdownOpen(false);
   };
 
-  const handleCheckUpdates = () => {
+  const handleCheckUpdates = async () => {
+    if (updateStatus.startsWith('View v')) {
+      await window.app?.settings?.openRelease?.();
+      return;
+    }
     setUpdateStatus('Checking...');
-    setTimeout(() => {
-      setUpdateStatus('Up to date (v2.0.198)');
-      setTimeout(() => setUpdateStatus('Check for updates'), 3000);
-    }, 900);
+    try {
+      const result = await window.app?.settings?.checkForUpdates?.();
+      if (result?.status === 'available') setUpdateStatus(`View v${result.version}`);
+      else if (result?.status === 'current') setUpdateStatus('Up to date');
+      else setUpdateStatus('Unable to check');
+      if (result?.status === 'available') return;
+    } catch {
+      setUpdateStatus('Unable to check');
+    }
+    setTimeout(() => setUpdateStatus('Check for updates'), 3000);
   };
 
   const handleTestMic = () => {
@@ -821,7 +832,7 @@ export default function SettingsModal({
                     </div>
                     <div className="settings-text-block">
                       <div className="settings-item-title">HeySolvely Version</div>
-                      <div className="settings-item-sub">You are currently using HeySolvely version 2.0.198</div>
+                      <div className="settings-item-sub">HeySolvely v{appVersion}</div>
                     </div>
                   </div>
                   <button

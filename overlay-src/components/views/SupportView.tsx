@@ -1,4 +1,5 @@
 import React from 'react';
+import { appVersion } from '../../../shared/appVersion.js';
 import GlassCard from '../GlassCard';
 import { HelpCircleIcon, ExternalLinkIcon, MessageCircleIcon, MailIcon } from '../Icons';
 
@@ -50,7 +51,7 @@ const SupportView: React.FC = () => {
       </div>
 
       <div style={styles.footer}>
-        <p style={styles.version}>HeySolvely v1.0.0 (Stable)</p>
+        <p style={styles.version}>HeySolvely v{appVersion}</p>
         <p style={styles.copyright}>© 2026 HeySolvely. All rights reserved.</p>
       </div>
     </div>
