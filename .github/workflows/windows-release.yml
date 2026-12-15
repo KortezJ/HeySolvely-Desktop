@@ -30,11 +30,14 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Validate production configuration
+        run: node scripts/check-production-config.mjs
 
       - name: Build desktop and overlay
         run: npm run build:desktop
@@ -43,7 +46,16 @@ jobs:
         run: npm test
 
       - name: Package Windows app
-        run: npm run release:win
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CSC_LINK) -or [string]::IsNullOrWhiteSpace($env:CSC_KEY_PASSWORD)) {
+            throw 'Configure WINDOWS_SIGNING_CERTIFICATE and WINDOWS_SIGNING_PASSWORD before publishing.'
+          }
+          npm run release:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify portable download name
         shell: pwsh
@@ -54,6 +66,8 @@ jobs:
             if ($null -eq $exe) { throw 'electron-builder did not produce a Windows executable.' }
             Copy-Item -LiteralPath $exe.FullName -Destination $expected -Force
           }
+          $signature = Get-AuthenticodeSignature -LiteralPath $expected
+          if ($signature.Status -ne 'Valid') { throw 'The Windows executable does not have a valid Authenticode signature.' }
 
       - name: Create patch notes
         shell: bash

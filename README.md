@@ -19,10 +19,21 @@ npm run build:desktop
 
 ## Windows release
 
+Release builds require a trusted Windows code-signing certificate. Configure the
+GitHub Actions secrets `WINDOWS_SIGNING_CERTIFICATE` (the base64-encoded PFX)
+and `WINDOWS_SIGNING_PASSWORD`. Keep the certificate and password out of Git.
+The workflow verifies the Authenticode signature before publishing.
+
+Set `CSC_LINK` and `CSC_KEY_PASSWORD` in the local environment for signed builds.
+The production configuration also requires the Supabase URL and publishable key.
+
 ```text
 npm run release:win
 ```
 
 The portable Windows artifact is written to `release/HeySolvely.exe`. Pushing a `v*` tag runs the GitHub Actions release workflow and publishes the artifact to GitHub Releases.
+
+The website temporarily supports older desktop handoffs. Remove the legacy
+handoff after the signed update has been distributed and older clients retired.
 
 Release notes are generated from the commit messages included in each update. Use clear commit subjects so the automatic patch notes stay useful.

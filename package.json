@@ -1,6 +1,6 @@
 {
   "name": "folder-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "main": "electron/bootstrap.cjs",
   "type": "module",
@@ -10,7 +10,7 @@
     "build": "vite build --config vite.config.mjs",
     "build:overlay": "vite build --config vite.overlay.config.js && node scripts/copy-overlay-preload.mjs",
     "build:desktop": "npm run build && npm run build:overlay",
-    "release:win": "npm run build:desktop && npx --yes electron-builder@26.0.12 --win portable",
+    "release:win": "node scripts/check-production-config.mjs && npm run build:desktop && electron-builder --win portable --publish never --config.forceCodeSigning=true",
     "test": "node --test test/*.test.mjs",
     "start": "electron ."
   },
@@ -24,8 +24,12 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
-    "electron": "^33.0.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "vite": "^8.1.0"
+  },
+  "overrides": {
+    "tar": "8.1.8"
   },
   "productName": "HeySolvely",
   "build": {
@@ -44,6 +48,7 @@
       "package.json"
     ],
     "win": {
+      "icon": "electron/assets/heysolvely-mark.png",
       "target": [
         {
           "target": "portable",
