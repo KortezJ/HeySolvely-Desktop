@@ -13,6 +13,8 @@ authentication, lets the Start Solvely button open the overlay, and returns a
 simulated assistant response so visual work does not use API credits. It also
 uses a separate Electron profile, so the local preview and downloaded
 production app can run side-by-side without sharing settings or auth state.
+Dashboard changes hot-reload, and overlay changes are rebuilt and reloaded
+automatically while the local overlay is open.
 The bypass is injected only into the Vite/Electron development process;
 packaged builds reject it and still require the normal website sign-in handoff.
 

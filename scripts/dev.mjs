@@ -1,4 +1,4 @@
-import { createServer } from 'vite';
+import { build as buildVite, createServer } from 'vite';
 import { spawn } from 'node:child_process';
 import electron from 'electron';
 import { RELAUNCH_EXIT_CODE } from '../electron/visibilityPolicy.js';
@@ -17,6 +17,21 @@ await server.listen();
 const url = server.resolvedUrls.local[0];
 server.printUrls();
 
+let overlayWatcher = null;
+try {
+  overlayWatcher = await buildVite({
+    configFile: 'vite.overlay.config.js',
+    build: { watch: {} },
+  });
+  overlayWatcher.on('event', (event) => {
+    if (event.code === 'ERROR') {
+      console.error('[overlay] Local rebuild failed:', event.error?.message || event.error);
+    }
+  });
+} catch (error) {
+  console.error('[overlay] Could not start the local rebuild watcher:', error?.message || error);
+}
+
 function launchElectron() {
   const child = spawn(electron, ['.'], {
     stdio: 'inherit',
@@ -30,6 +45,7 @@ function launchElectron() {
       launchElectron();
       return;
     }
+    await overlayWatcher?.close?.();
     await server.close();
     process.exit(0);
   });

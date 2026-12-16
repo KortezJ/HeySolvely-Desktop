@@ -826,6 +826,8 @@ const DEFAULT_OVERLAY_KEYBINDS = {
 let activeKeybinds = { ...DEFAULT_OVERLAY_KEYBINDS };
 let tray = null;
 let quitting = false;
+let localOverlayBuildWatcher = null;
+let localOverlayReloadTimer = null;
 
 function isDesktopAuthUrl(value) {
   if (typeof value !== 'string') return false;
@@ -1524,6 +1526,22 @@ function studyOverlayPaths() {
   const html = path.join(root, 'renderer', 'index.html');
   const preload = path.join(root, 'preload', 'index.cjs');
   return { html, preload, root };
+}
+
+function watchLocalOverlayBuilds() {
+  if (!AUTH_BYPASS_ENABLED || localOverlayBuildWatcher) return;
+  const rendererRoot = path.join(studyOverlayPaths().root, 'renderer');
+  try {
+    localOverlayBuildWatcher = fs.watch(rendererRoot, { recursive: true }, () => {
+      clearTimeout(localOverlayReloadTimer);
+      localOverlayReloadTimer = setTimeout(() => {
+        if (!overlayWindow || overlayWindow.isDestroyed() || overlayWindow.webContents.isLoading()) return;
+        overlayWindow.webContents.reloadIgnoringCache();
+      }, 350);
+    });
+  } catch (error) {
+    console.warn('[overlay] Could not watch local overlay builds:', error?.message || error);
+  }
 }
 
 /**
@@ -2462,6 +2480,7 @@ app.whenReady().then(() => {
   registerGlobalKeybinds();
   registerAuthIpc();
   registerOverlayIpc();
+  watchLocalOverlayBuilds();
   const startupDeepLink = process.argv.find((argument) => isDesktopAuthUrl(argument));
   void boot().then(() => {
     if (startupDeepLink) handleDesktopAuthDeepLink(startupDeepLink);
@@ -2488,6 +2507,9 @@ app.on('will-quit', () => {
 app.on('before-quit', () => {
   quitting = true;
   allowOverlayHardClose = true;
+  clearTimeout(localOverlayReloadTimer);
+  localOverlayBuildWatcher?.close?.();
+  localOverlayBuildWatcher = null;
 });
 
 app.on('window-all-closed', () => {
