@@ -5,6 +5,7 @@ export const supabasePublishableKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+export const DESKTOP_AUTH_STORAGE_KEY = 'heysolvely-desktop-auth-token';
 
 // The desktop shell owns the primary renderer session. The overlay receives the
 // current session over the Electron IPC bridge because its file:// renderer has
@@ -15,7 +16,7 @@ export const supabase = isSupabaseConfigured
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
-        storageKey: 'heysolvely-desktop-auth-token',
+        storageKey: DESKTOP_AUTH_STORAGE_KEY,
       },
     })
   : null;

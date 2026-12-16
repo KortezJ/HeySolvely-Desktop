@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsPane, { ContactSupportDialog, SETTINGS_TABS, SettingsNavigation, UserIcon, getAccountName } from './SettingsModal.jsx';
+import { useAppLanguage } from '../../shared/AppLanguageProvider.jsx';
 import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
 import { SessionSummary, SessionTranscript } from './SessionReviewText.jsx';
 import {
@@ -137,9 +138,12 @@ function MeetingDetail({
   isResuming,
   errorMessage,
 }) {
+  const { locale, t } = useAppLanguage();
   const [editingSummary, setEditingSummary] = useState(false);
   const questionInputRef = useRef(null);
-  const dateLabel = session.dateLabel || date.replace(/^[^,]+,\s*/, '');
+  const dateLabel = session.startedAt
+    ? new Date(session.startedAt).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })
+    : session.dateLabel || date.replace(/^[^,]+,\s*/, '');
   const hasSummary = Boolean(notes.trim());
 
   const handleCopySummary = async () => {
@@ -184,7 +188,7 @@ function MeetingDetail({
           <h1 className="meeting-detail-title">{session.title}</h1>
 
           <div className="meeting-detail-toolbar">
-            <div className="meeting-tabs" role="tablist" aria-label="Lecture details">
+            <div className="meeting-tabs" role="tablist" aria-label={t('Lecture details')}>
               {[
                 ['summary', 'Summary'],
                 ['transcript', 'Transcript'],
@@ -198,7 +202,7 @@ function MeetingDetail({
                   className={`meeting-tab ${activeTab === value ? 'is-active' : ''}`}
                   onClick={() => handleTabChange(value)}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -206,21 +210,21 @@ function MeetingDetail({
             {activeTab === 'summary' && <div className="meeting-detail-actions">
               <button type="button" className="meeting-action-btn" onClick={handleCopySummary} disabled={!hasSummary}>
                 <CopyIcon />
-                <span>Copy summary</span>
+                <span>{t('Copy summary')}</span>
               </button>
             </div>}
             {activeTab === 'transcript' && session.transcript?.trim() && (
               <div className="meeting-detail-actions">
                 <button type="button" className="meeting-action-btn" onClick={onCopyTranscript}>
                   <CopyIcon />
-                  <span>Copy transcript</span>
+                  <span>{t('Copy transcript')}</span>
                 </button>
               </div>
             )}
           </div>
         </div>
       </header>
-      <div className="meeting-detail-scroll" tabIndex={0} role="region" aria-label="Saved session content">
+      <div className="meeting-detail-scroll" tabIndex={0} role="region" aria-label={t('Saved session content')}>
         <div className="meeting-detail-inner">
           {activeTab === 'summary' && (
             <div className="meeting-content-panel">
@@ -232,8 +236,8 @@ function MeetingDetail({
                   value={notes}
                   onChange={(event) => onNotesChange(event.target.value)}
                   onBlur={handleSummaryBlur}
-                  placeholder="Write your session notes…"
-                  aria-label="Session notes"
+                  placeholder={t('Write your session notes…')}
+                  aria-label={t('Session notes')}
                 />
               ) : hasSummary ? (
                 <div
@@ -242,8 +246,8 @@ function MeetingDetail({
                   tabIndex={0}
                   onClick={startSummaryEdit}
                   onKeyDown={handleSummaryKeyDown}
-                  aria-label="Click to edit session summary"
-                  title="Click to edit"
+                  aria-label={t('Click to edit session summary')}
+                  title={t('Click to edit')}
                 >
                   <SessionSummary text={notes} />
                 </div>
@@ -254,9 +258,9 @@ function MeetingDetail({
                   tabIndex={0}
                   onClick={startSummaryEdit}
                   onKeyDown={handleSummaryKeyDown}
-                  aria-label="Click to add session notes"
+                  aria-label={t('Click to add session notes')}
                 >
-                  No summary yet. Click here to add notes.
+                  {t('No summary yet. Click here to add notes.')}
                 </p>
               )}
             </div>
@@ -267,7 +271,7 @@ function MeetingDetail({
               {session.transcript?.trim() ? (
                 <SessionTranscript session={session} />
               ) : (
-                <p className="meeting-empty-copy">No transcript is available for this session yet.</p>
+                <p className="meeting-empty-copy">{t('No transcript is available for this session yet.')}</p>
               )}
             </div>
           )}
@@ -276,10 +280,10 @@ function MeetingDetail({
             <div className="meeting-content-panel meeting-conversation">
               {session.messages?.length ? session.messages.map((message) => (
                 <article key={message.id ?? message.sequence} className="meeting-message">
-                  <strong>{message.role === 'user' ? 'You' : 'HeySolvely'}</strong>
+                  <strong>{message.role === 'user' ? t('You') : 'HeySolvely'}</strong>
                   <p dir="auto">{message.content}</p>
                 </article>
-              )) : <p className="meeting-empty-copy">No conversation was saved for this session.</p>}
+              )) : <p className="meeting-empty-copy">{t('No conversation was saved for this session.')}</p>}
             </div>
           )}
         </div>
@@ -296,7 +300,7 @@ function MeetingDetail({
             aria-busy={isResuming}
           >
             <LaunchIcon />
-            <span>{isResuming ? 'Resuming…' : 'Resume Session'}</span>
+            <span>{t(isResuming ? 'Resuming…' : 'Resume Session')}</span>
           </button>
           <form className="meeting-question-form" onSubmit={handleAsk}>
             <input
@@ -304,10 +308,10 @@ function MeetingDetail({
               type="text"
               value={question}
               onChange={(event) => onQuestionChange(event.target.value)}
-              placeholder="Ask about this session..."
-              aria-label="Ask about this session"
+              placeholder={t('Ask about this session...')}
+              aria-label={t('Ask about this session')}
             />
-            <button type="submit" className={`meeting-send-btn${isAsking ? ' is-loading' : ''}`} aria-label="Ask about this session" aria-busy={isAsking} disabled={isAsking}>
+            <button type="submit" className={`meeting-send-btn${isAsking ? ' is-loading' : ''}`} aria-label={t('Ask about this session')} aria-busy={isAsking} disabled={isAsking}>
               {isAsking ? <span className="meeting-send-loading">…</span> : <SendIcon />}
             </button>
           </form>
@@ -344,7 +348,27 @@ function displaySessionFromSnapshot(snapshot) {
   })));
 }
 
-export default function Dashboard({ onStart, starting = false, onSignOut, userSession }) {
+export default function Dashboard({ onStart, starting = false, onSignOut, onAccountDeleted, userSession }) {
+  const { locale, t } = useAppLanguage();
+  const [deletePrompt, setDeletePrompt] = useState(null);
+  const [deleteSeconds, setDeleteSeconds] = useState(8);
+  const deleteDialog = useRef(null);
+
+  useEffect(() => {
+    if (!deletePrompt) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((deletePrompt.deadline - Date.now()) / 1000));
+      setDeleteSeconds(seconds);
+      if (!seconds) window.clearInterval(timer);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [deletePrompt]);
+
+  useEffect(() => {
+    if (deletePrompt && deleteSeconds === 0 && !deleteDialog.current?.open) {
+      deleteDialog.current?.showModal();
+    }
+  }, [deletePrompt, deleteSeconds]);
   const [overlayShortcut, setOverlayShortcut] = useState('');
 
   useEffect(() => {
@@ -366,6 +390,8 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   const avatarUrl = [accountMetadata?.avatar_url, accountMetadata?.picture]
     .find((url) => typeof url === 'string' && url.startsWith('https://'));
   const [detectable, setDetectable] = useState(false);
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
+  const [visibilityError, setVisibilityError] = useState('');
   const [restartRequired, setRestartRequired] = useState(false);
   const [trayAvailable, setTrayAvailable] = useState(true);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
@@ -392,42 +418,29 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   useEffect(() => win?.onMaximizedChange?.(setIsMaximized), [win]);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const isProtected = await window.app?.overlay?.getProtection?.();
-        if (typeof isProtected === 'boolean') {
-          setDetectable(!isProtected);
-        }
-      } catch {
-        // fallback
-      }
-    })();
-    const unsub = window.app?.overlay?.onProtectionChanged?.((isProtected) => {
-      setDetectable(!isProtected);
-    });
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, []);
-
-  useEffect(() => {
     let mounted = true;
+    let receivedUpdate = false;
 
     const applyVisibilityState = (state) => {
       if (!mounted || !state) return;
+      if (typeof state.undetectable === 'boolean') setDetectable(!state.undetectable);
       if (typeof state.restartRequired === 'boolean') setRestartRequired(state.restartRequired);
       if (typeof state.trayAvailable === 'boolean') setTrayAvailable(state.trayAvailable);
     };
 
+    const unsub = window.app?.privacy?.onVisibilityChanged?.((state) => {
+      receivedUpdate = true;
+      applyVisibilityState(state);
+    });
     void (async () => {
       try {
-        applyVisibilityState(await window.app?.privacy?.getVisibility?.());
+        const state = await window.app?.privacy?.getVisibility?.();
+        if (!receivedUpdate) applyVisibilityState(state);
       } catch {
         // Older preload builds do not expose the visibility API.
       }
     })();
 
-    const unsub = window.app?.privacy?.onVisibilityChanged?.(applyVisibilityState);
     return () => {
       mounted = false;
       if (typeof unsub === 'function') unsub();
@@ -537,13 +550,19 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     };
   }, [mergeSession, refreshSessions, userId]);
 
-  const handleToggleDetectable = () => {
-    const previousDetectable = detectable;
-    const nextDetectable = !detectable;
-    setDetectable(nextDetectable);
-    Promise.resolve(window.app?.overlay?.setProtection?.(!nextDetectable)).catch(() => {
-      setDetectable(previousDetectable);
-    });
+  const handleToggleDetectable = async () => {
+    if (visibilityBusy) return;
+    setVisibilityBusy(true);
+    setVisibilityError('');
+    try {
+      const result = await window.app?.overlay?.setProtection?.(detectable);
+      if (!result?.ok || typeof result.undetectable !== 'boolean') throw new Error('Visibility update unavailable');
+      setDetectable(!result.undetectable);
+    } catch {
+      setVisibilityError('Could not change window visibility.');
+    } finally {
+      setVisibilityBusy(false);
+    }
   };
 
   const performRelaunch = async () => {
@@ -611,7 +630,17 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     setMeetingQuestion('');
   };
 
-  const handleDeleteSession = async (sessionId) => {
+  const requestSessionDeletion = (sessionId) => {
+    if (deletePrompt?.sessionId === sessionId) return;
+    setDeleteSeconds(8);
+    setDeletePrompt({ sessionId, deadline: Date.now() + 8000 });
+  };
+
+  const confirmSessionDeletion = async () => {
+    if (!deletePrompt) return;
+    if (Date.now() < deletePrompt.deadline || deleteSeconds > 0) return;
+    const { sessionId } = deletePrompt;
+    deleteDialog.current?.close();
     if (selectedSessionId === sessionId) handleBackToSessions();
     setSessionGroups((prev) =>
       prev
@@ -648,6 +677,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
 
   const handleResumeSession = async () => {
     if (!selectedSession) return;
+    let resumed = false;
     setSessionInProgress(true);
     setSessionStatus('starting');
     setSessionsError('');
@@ -664,6 +694,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
         },
       });
       if (!result?.ok) throw new Error(result?.error || 'The session could not be resumed.');
+      resumed = true;
 
       const snapshot = result.snapshot;
       const overlayResult = await window.app?.overlay?.open?.({
@@ -675,6 +706,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       setSessionStatus(snapshot?.status || 'active');
       setSessionInProgress(true);
     } catch (error) {
+      if (resumed) await window.app?.session?.stop?.().catch(() => {});
       setSessionInProgress(false);
       setSessionStatus('error');
       setSessionsError(error?.message || 'The session could not be resumed.');
@@ -745,29 +777,46 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   ) : (
     <UserIcon />
   );
-  const query = searchQuery.trim().toLowerCase();
-  const matchesSearch = (label) => label.toLowerCase().includes(query);
+  const normalizeSearch = (value) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const query = normalizeSearch(searchQuery.trim());
+  const matchesSearch = (label) => normalizeSearch(label).includes(query);
   const searchSections = [
-    { label: 'Actions', items: [
-      { label: 'View sessions', Icon: HomeIcon, run: () => { closeSettings(); handleBackToSessions(); } },
-      ...(!starting && !sessionInProgress ? [{ label: 'Start Solvely', Icon: StartWindowIcon, run: handleToggleSession }] : []),
+    { label: t('Actions'), items: [
+      { label: t('View sessions'), Icon: HomeIcon, run: () => { closeSettings(); handleBackToSessions(); } },
+      ...(!starting && !sessionInProgress ? [{ label: t('Start Solvely'), Icon: StartWindowIcon, run: handleToggleSession }] : []),
     ].filter(({ label }) => matchesSearch(label)) },
-    { label: 'Settings', items: SETTINGS_TABS.filter(({ label }) => matchesSearch(label))
-      .map(({ label, id, Icon }) => ({ label, id, Icon, run: () => setSettingsTab(id) })) },
-    { label: 'Saved sessions', items: sessionGroups.flatMap(({ sessions }) => sessions)
+    { label: t('Settings'), items: SETTINGS_TABS.filter(({ label }) => matchesSearch(t(label)) || matchesSearch(label))
+      .map(({ label, id, Icon }) => ({ label: t(label), id, Icon, run: () => setSettingsTab(id) })) },
+    { label: t('Saved sessions'), items: sessionGroups.flatMap(({ sessions }) => sessions)
       .filter(({ title }) => matchesSearch(title)).slice(0, 12)
       .map((session) => ({ label: session.title, id: session.id, Icon: Magnifier, run: () => {
         closeSettings();
         void handleOpenSession(session);
       } })) },
   ].filter(({ items }) => items.length);
+  const startLabel = t(sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely');
+  const formatSessionDate = (timestamp, fallback) => timestamp
+    ? new Date(timestamp).toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+    : fallback;
 
   return (
-    <main className={`dashboard-root${isSidebarOpen ? ' is-sidebar-open' : ''}`} aria-label="Dashboard">
+    <main className={`dashboard-root${isSidebarOpen ? ' is-sidebar-open' : ''}`} aria-label={t('Dashboard')}>
+      <dialog
+        ref={deleteDialog}
+        className="dashboard-search-dialog session-delete-dialog"
+        aria-labelledby="session-delete-title"
+        onClose={() => setDeletePrompt(null)}
+      >
+        <h2 id="session-delete-title">{t('Do you want to delete this session?')}</h2>
+        <div className="session-delete-actions">
+          <button type="button" onClick={() => deleteDialog.current?.close()}>{t('Cancel')}</button>
+          <button type="button" className="btn-primary" onClick={() => void confirmSessionDeletion()}>{t('Delete')}</button>
+        </div>
+      </dialog>
       <dialog
         ref={searchDialog}
         className="dashboard-search-dialog"
-        aria-label="Search Solvely"
+        aria-label={t('Search Solvely')}
         onClose={() => setSearchQuery('')}
         onClick={(event) => {
           if (event.target !== event.currentTarget) return;
@@ -785,7 +834,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           void first.run();
         }}>
           <Magnifier />
-          <input type="search" aria-label="Search sessions and settings" placeholder="Search sessions and settings…" autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+          <input type="search" aria-label={t('Search sessions and settings')} placeholder={t('Search sessions and settings…')} autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
         </form>
         <div className="dashboard-search-results">
           {searchSections.map(({ label, items }) => (
@@ -802,27 +851,36 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               ))}
             </section>
           ))}
-          {!searchSections.length && <p role="status">No matching sessions, settings, or actions.</p>}
+          {!searchSections.length && <p role="status">{t('No matching sessions, settings, or actions.')}</p>}
         </div>
       </dialog>
       <div className="dashboard-canvas-wrap">
         <nav
           id="dashboard-sidebar"
           className="dashboard-sidebar"
-          aria-label="Dashboard navigation"
+          aria-label={t('Dashboard navigation')}
         >
           <div className="dashboard-sidebar-inner">
             <div className="dashboard-sidebar-profile">
               <button
                 type="button"
                 className="dashboard-sidebar-avatar"
-                aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-                title={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+                aria-label={t(isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar')}
+                title={t(isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar')}
                 aria-expanded={isSidebarOpen}
                 aria-controls="dashboard-sidebar"
                 onClick={() => setIsSidebarOpen((open) => !open)}
               >
                 {profileAvatar}
+                {!isSidebarOpen && (
+                  <span className="dashboard-sidebar-expand-hint" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10.75 2.75H13.25C14.36 2.75 15.25 3.645 15.25 4.75V13.25C15.25 14.355 14.36 15.25 13.25 15.25H4.75C3.64 15.25 2.75 14.355 2.75 13.25V10.75" />
+                      <path d="M8.25 6.25V4.75C8.25 3.645 7.35 2.75 6.25 2.75H4.75C3.65 2.75 2.75 3.645 2.75 4.75V6.25C2.75 7.355 3.65 8.25 4.75 8.25H6.25C7.35 8.25 8.25 7.355 8.25 6.25Z" />
+                      <path d="M9.25 12.25H12.25V9.25M12.25 12.25L9.5 9.5" />
+                    </svg>
+                  </span>
+                )}
               </button>
               {isSidebarOpen && (
                 <span className="dashboard-sidebar-profile-name" title={accountName}>{accountName}</span>
@@ -831,7 +889,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
             <button
               type="button"
               className="dashboard-sidebar-link"
-              title="Home"
+              title={t('Home')}
               aria-current={selectedSession || settingsTab ? undefined : 'page'}
               onClick={() => {
                 closeSettings();
@@ -839,7 +897,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               }}
             >
               <HomeIcon />
-              <span className="dashboard-sidebar-label">Home</span>
+              <span className="dashboard-sidebar-label">{t('Home')}</span>
             </button>
 
             <SettingsNavigation
@@ -857,15 +915,15 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
         </nav>
         <section
           className={`dashboard-canvas ${settingsTab ? 'has-settings-tab' : ''} ${!settingsTab && selectedSession ? 'is-session-view' : ''} ${!settingsTab && !detectable && !selectedSession ? 'is-undetectable' : ''}`}
-          aria-label={settingsTab ? 'Dashboard settings' : selectedSession ? 'Lecture breakdown' : 'Main canvas'}
+          aria-label={t(settingsTab ? 'Dashboard settings' : selectedSession ? 'Lecture breakdown' : 'Main canvas')}
         >
           <div className="dashboard-topbar">
             {!settingsTab && selectedSession && (
               <button
                 type="button"
                 className="win-btn session-back-btn"
-                aria-label="Back to sessions"
-                title="Back to sessions"
+                aria-label={t('Back to sessions')}
+                title={t('Back to sessions')}
                 onClick={handleBackToSessions}
               >
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -876,14 +934,14 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
             )}
             <button type="button" className="dashboard-session-search" aria-haspopup="dialog" onClick={() => searchDialog.current?.showModal()}>
               <Magnifier />
-              <span>Search Solvely…</span>
+              <span>{t('Search Solvely…')}</span>
             </button>
-            <div className="dashboard-win-controls" role="group" aria-label="Window controls">
+            <div className="dashboard-win-controls" role="group" aria-label={t('Window controls')}>
               <button
                 type="button"
                 className="win-btn win-btn-minimize"
-                aria-label="Minimize"
-                title="Minimize"
+                aria-label={t('Minimize')}
+                title={t('Minimize')}
                 onClick={() => win?.minimize()}
               >
                 <svg width="11" height="1" viewBox="0 0 11 1" fill="currentColor" aria-hidden="true">
@@ -893,8 +951,8 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               <button
                 type="button"
                 className="win-btn"
-                aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
-                title={isMaximized ? 'Restore window' : 'Maximize window'}
+                aria-label={t(isMaximized ? 'Restore window' : 'Maximize window')}
+                title={t(isMaximized ? 'Restore window' : 'Maximize window')}
                 onClick={() => win?.toggleMaximize?.()}
               >
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true">
@@ -908,8 +966,8 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               <button
                 type="button"
                 className="win-btn win-btn-close"
-                aria-label="Close"
-                title="Close"
+                aria-label={t('Close')}
+                title={t('Close')}
                 onClick={() => win?.close()}
               >
                 <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -920,9 +978,13 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           </div>
         <SettingsPane
           activeTab={settingsTab}
+          onOpenBilling={() => setSettingsTab('billing')}
           onClose={closeSettings}
           session={userSession}
+          onAccountDeleted={onAccountDeleted}
           detectable={detectable}
+          visibilityBusy={visibilityBusy}
+          visibilityError={visibilityError}
           onToggleDetectable={handleToggleDetectable}
           trayAvailable={trayAvailable}
           restartRequired={restartRequired}
@@ -933,7 +995,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           <MeetingDetail
             key={selectedSession.id}
             session={selectedSession}
-            date={selectedSessionGroup?.date || selectedSession.date || ''}
+            date={formatSessionDate(selectedSession.startedAt, selectedSessionGroup?.date || selectedSession.date || '')}
             activeTab={meetingTab}
             onTabChange={setMeetingTab}
             notes={meetingNotes}
@@ -961,18 +1023,21 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                       type="button"
                       className={`canvas-toggle-pill ${!detectable ? 'is-active' : ''}`}
                       onClick={handleToggleDetectable}
-                      aria-label={`Toggle screen-share protection (currently ${detectable ? 'off' : 'on'})`}
+                      disabled={visibilityBusy}
+                      aria-pressed={!detectable}
+                      aria-label={t(detectable ? 'Turn on screen-share protection' : 'Turn off screen-share protection')}
                     >
                       {detectable ? <EyeIcon /> : <EyeClosedIcon />}
-                      <span className="toggle-label">{detectable ? 'Detectable' : 'Undetectable'}</span>
+                      <span className="toggle-label">{t(detectable ? 'Detectable' : 'Undetectable')}</span>
                       <span className={`toggle-track ${!detectable ? 'is-on' : ''}`}>
                         <span className="toggle-thumb" />
                       </span>
                     </button>
                   </div>
+                  {visibilityError && <p className="settings-inline-error" role="status">{visibilityError}</p>}
 
                   <p className="canvas-subtitle">
-                    Overlay shortcut
+                    {t('Overlay shortcut')}
                     {overlayShortcut && (
                       <kbd className="canvas-overlay-shortcut">
                         {overlayShortcut.split('+').map((key) => key === 'CommandOrControl' ? (window.app?.platform === 'darwin' ? 'Cmd' : 'Ctrl') : key).join(' + ')}
@@ -987,14 +1052,14 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                     className={sessionInProgress ? 'btn-primary is-in-progress' : 'btn-primary'}
                     onClick={handleToggleSession}
                     disabled={starting}
-                    aria-label={sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely'}
+                    aria-label={startLabel}
                   >
-                    {sessionInProgress ? 'Session in progress' : starting ? 'Starting...' : 'Start Solvely'}
+                    {startLabel}
                     {!sessionInProgress && <PrimaryButtonChevron />}
                   </button>
                   {sessionInProgress && (
                     <span className="canvas-start-note">
-                      {sessionStatus === 'paused' ? 'Paused · click to resume' : 'Click to stop'}
+                      {t(sessionStatus === 'paused' ? 'Paused · click to resume' : 'Click to stop')}
                     </span>
                   )}
                 </div>
@@ -1006,39 +1071,50 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           <div className="canvas-body">
             {sessionsLoading ? (
               <div className="session-empty-state">
-                <p className="session-empty-title">Loading sessions…</p>
-                <p className="session-empty-subtitle">Syncing your saved assistant sessions.</p>
+                <p className="session-empty-title">{t('Loading sessions…')}</p>
+                <p className="session-empty-subtitle">{t('Syncing your saved assistant sessions.')}</p>
               </div>
             ) : sessionsError && sessionGroups.length === 0 ? (
               <div className="session-empty-state">
-                <p className="session-empty-title">Sessions are temporarily unavailable</p>
+                <p className="session-empty-title">{t('Sessions are temporarily unavailable')}</p>
                 <p className="session-empty-subtitle">{sessionsError}</p>
                 <button type="button" className="meeting-action-btn" onClick={() => void refreshSessions()}>
                   <RefreshIcon />
-                  <span>Try again</span>
+                  <span>{t('Try again')}</span>
                 </button>
               </div>
             ) : sessionGroups.length === 0 ? (
               <div className="session-empty-state">
-                <p className="session-empty-title">No sessions recorded yet</p>
+                <p className="session-empty-title">{t('No sessions recorded yet')}</p>
                 <p className="session-empty-subtitle">
-                      Start a session or take a screenshot to begin solving. Your past sessions, questions, and solutions will appear here.
+                  {t('Start a session or take a screenshot to begin solving. Your past sessions, questions, and solutions will appear here.')}
                 </p>
               </div>
             ) : (
               <div className="session-groups">
                 {sessionGroups.map((group) => (
-                  <section key={group.date} className="session-group" aria-label={group.date}>
-                    <h2 className="session-group-date">{group.date}</h2>
+                  <section key={group.date} className="session-group" aria-labelledby={`session-group-${group.sessions[0].id}`}>
+                    <h2 id={`session-group-${group.sessions[0].id}`} className="session-group-date">{formatSessionDate(group.sessions[0].startedAt, group.date)}</h2>
                     <div className="session-list" role="list">
-                      {group.sessions.map((session) => (
+                      {group.sessions.map((session) => {
+                        const confirming = deletePrompt?.sessionId === session.id;
+                        const waiting = confirming && deleteSeconds > 0;
+                        const deleteLabel = confirming && waiting
+                          ? t('Delete available in {seconds} seconds', { seconds: deleteSeconds })
+                          : t(confirming ? 'Confirm deletion' : 'Delete session');
+                        return (
                         <div
                           key={session.id}
-                          className="session-row"
+                          className={`session-row${confirming ? waiting ? ' is-delete-countdown' : ' is-delete-ready' : ''}`}
                           role="listitem"
                           tabIndex={0}
                           onClick={() => handleOpenSession(session)}
                           onKeyDown={(event) => {
+                            if (confirming && event.key === 'Escape') {
+                              setDeletePrompt(null);
+                              return;
+                            }
+                            if (event.target !== event.currentTarget) return;
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
                               handleOpenSession(session);
@@ -1052,18 +1128,20 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                             <button
                               type="button"
                               className="session-action-btn session-trash-btn"
-                              aria-label="Delete session"
-                              title="Delete session"
+                              aria-label={deleteLabel}
+                              title={deleteLabel}
+                              aria-disabled={waiting}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDeleteSession(session.id);
+                                requestSessionDeletion(session.id);
                               }}
                             >
-                              <TrashFilled />
+                              {waiting ? <span>{deleteSeconds}s</span> : <TrashFilled />}
                             </button>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 ))}

@@ -10,6 +10,7 @@ export type KeybindActionId =
   | 'toggleOverlay'
   | 'askAi'
   | 'clearChat'
+  | 'toggleSession'
   | 'scrollUp'
   | 'scrollDown'
   | 'moveUp'
@@ -87,6 +88,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   toggleOverlay: 'CommandOrControl+Shift+Space',
   askAi: 'CommandOrControl+Enter',
   clearChat: 'CommandOrControl+R',
+  toggleSession: 'CommandOrControl+Shift+\\',
   scrollUp: 'CommandOrControl+Shift+Up',
   scrollDown: 'CommandOrControl+Shift+Down',
   moveUp: 'CommandOrControl+Up',

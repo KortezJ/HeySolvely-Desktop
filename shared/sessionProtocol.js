@@ -60,6 +60,10 @@ export function isSessionState(value) {
   return typeof value === 'string' && SESSION_STATES.includes(value);
 }
 
+export function isLiveSessionState(status) {
+  return ['starting', 'active', 'capturing', 'thinking', 'responding', 'paused'].includes(status);
+}
+
 export function canTransition(from, to) {
   if (!isSessionState(from) || !isSessionState(to)) return false;
   if (from === to) return true;

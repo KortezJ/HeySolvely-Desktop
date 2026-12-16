@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer, shell } = require('electron');
 const VALID_CHANNELS = {
   SEND: [
     'close-overlay',
+    'hide-overlay',
+    'overlay:drag-window',
     'set-detectable',
     'move-overlay-window',
     'switch-screen',
@@ -32,6 +34,7 @@ const VALID_CHANNELS = {
     'privacy:setUndetectable',
     'privacy:getUndetectable',
     'lectureAudio:getPrefs',
+    'settings:get-app-language',
     'settings:set-response-preferences',
     'lectureAudio:getLanguage',
     'lectureAudio:setPrefs',
@@ -58,6 +61,7 @@ const VALID_CHANNELS = {
     'privacy:sync-from-main',
     'lectureAudio:sync-from-main',
     'lectureAudio:languageChanged',
+    'settings:app-language-changed',
     'overlay:session-active',
     'overlay:trigger-send',
     'auth:deep-link',
@@ -83,6 +87,7 @@ const VALID_CHANNELS = {
 };
 
 contextBridge.exposeInMainWorld('electron', {
+  platform: process.platform,
   /** 🔒 Strictly validate URLs before opening externally */
   openExternal: (url) => {
     if (typeof url !== 'string') return;

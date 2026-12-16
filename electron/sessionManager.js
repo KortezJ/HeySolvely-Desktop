@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   SESSION_STATES,
   canTransition,
+  isLiveSessionState,
   isSessionState,
 } from '../shared/sessionProtocol.js';
 
@@ -97,6 +98,15 @@ export class AssistantSessionManager {
       if (!fs.existsSync(this.storagePath)) return this.getSnapshot();
       const raw = JSON.parse(fs.readFileSync(this.storagePath, 'utf8'));
       this.snapshot = normalizeSnapshot(raw, this.now, this.idFactory);
+      if (isLiveSessionState(this.snapshot.status)) {
+        // An overlay can't survive a process exit. Preserve the last recorded
+        // activity as the end time so time spent offline isn't counted.
+        const lastActivity = Date.parse(this.snapshot.updatedAt);
+        const startedAt = Date.parse(this.snapshot.startedAt);
+        const endedAt = Number.isFinite(lastActivity) ? lastActivity
+          : Number.isFinite(startedAt) ? startedAt : this.now();
+        return this.stop({ endedAt });
+      }
     } catch (error) {
       console.warn('[assistant-session] Could not load local snapshot:', error?.message || error);
     }
@@ -137,6 +147,12 @@ export class AssistantSessionManager {
     return result;
   }
 
+  discardForAccount(userId) {
+    if (!userId || this.snapshot.ownerUserId !== userId) return true;
+    this.snapshot = emptySnapshot(this.now, this.idFactory);
+    return this.persist();
+  }
+
   transition(nextStatus, patch = {}) {
     const current = this.snapshot.status;
     if (!canTransition(current, nextStatus)) {
@@ -162,7 +178,7 @@ export class AssistantSessionManager {
     return this.getSnapshot();
   }
 
-  start({ clientSessionId = null, sessionId = null, title = null } = {}) {
+  start({ clientSessionId = null, sessionId = null, title = null, ownerUserId = null } = {}) {
     const shouldResume = Boolean(
       (sessionId && sessionId === this.snapshot.id) ||
       (clientSessionId && clientSessionId === this.snapshot.clientSessionId),
@@ -189,6 +205,7 @@ export class AssistantSessionManager {
       this.snapshot.status = 'starting';
     }
     if (!this.snapshot.startedAt) this.snapshot.startedAt = nowIso(this.now);
+    if (ownerUserId) this.snapshot.ownerUserId = ownerUserId;
     this.snapshot.pausedAt = null;
     this.snapshot.stoppedAt = null;
     this.snapshot.lastError = null;
@@ -217,17 +234,18 @@ export class AssistantSessionManager {
     return this.getSnapshot();
   }
 
-  stop({ error = null } = {}) {
+  stop({ error = null, endedAt = this.now() } = {}) {
     if (this.snapshot.status === 'stopped') return this.getSnapshot();
     if (!canTransition(this.snapshot.status, 'stopped')) {
       this.snapshot = { ...this.snapshot, status: 'active' };
     }
-    const startedAt = this.snapshot.startedAt ? Date.parse(this.snapshot.startedAt) : this.now();
-    const durationMs = Math.max(0, this.now() - (Number.isFinite(startedAt) ? startedAt : this.now()));
+    const startedAt = Date.parse(this.snapshot.startedAt);
+    const stoppedAt = Number.isFinite(startedAt) ? Math.max(endedAt, startedAt) : endedAt;
+    const durationMs = Number.isFinite(startedAt) ? stoppedAt - startedAt : 0;
     this.snapshot = {
       ...this.snapshot,
       status: 'stopped',
-      stoppedAt: nowIso(this.now),
+      stoppedAt: new Date(stoppedAt).toISOString(),
       durationMs,
       lastError: error ? String(error).slice(0, 2000) : this.snapshot.lastError,
       updatedAt: nowIso(this.now),

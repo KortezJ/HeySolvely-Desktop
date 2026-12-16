@@ -26,12 +26,14 @@ import {
   shouldHideWindowChrome,
 } from './visibilityPolicy.js';
 import {
+  isLiveSessionState,
   SESSION_COMMANDS,
   SESSION_EVENTS,
 } from '../shared/sessionProtocol.js';
 import { isTranscriptionLanguage } from '../shared/transcriptionLanguages.js';
 import { compareVersions, releaseVersion } from '../shared/appVersion.js';
 import { isResponseLanguage } from '../shared/responseLanguages.js';
+import { APP_LANGUAGE_OPTIONS, resolveAppLanguage } from '../shared/appLanguage.js';
 import {
   checkForUpdates,
   downloadUpdate,
@@ -271,9 +273,15 @@ const SPLASH_FADE_MS = 300;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
+// Global shortcuts are registered at app startup, but they should not be able
+// to summon the overlay before the desktop shell has finished opening.
+let desktopShellReady = false;
 const dashboardSizeLockedWindows = new WeakSet();
 /** @type {BrowserWindow | null} */
 let overlayWindow = null;
+let overlayDrag = null;
+let overlayReady = false;
+let overlayRequestedVisible = false;
 /** @type {ReturnType<typeof normalizeDesktopAuthSession> | null} */
 let desktopAuthSession = null;
 /** @type {ReturnType<typeof normalizeDesktopAuthSession> | null} */
@@ -691,6 +699,7 @@ function ensureAssistantSession(options = {}) {
   }
 
   const started = assistantSessionManager.start({
+    ownerUserId: desktopAuthSession?.user?.id,
     clientSessionId: typeof options.clientSessionId === 'string'
       ? options.clientSessionId
       : null,
@@ -769,30 +778,22 @@ function stopAssistantSession(error = null) {
   return snapshot;
 }
 
-function clampOverlayBounds(win, x, y, width = win.getSize()[0], height = win.getSize()[1]) {
-  const displays = screen.getAllDisplays();
-  const display = displays.find((candidate) => {
-    const area = candidate.workArea;
-    return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
-  }) || screen.getDisplayNearestPoint({ x, y });
-  const area = display.workArea;
-  const maxX = area.x + Math.max(0, area.width - width);
-  const maxY = area.y + Math.max(0, area.height - height);
-  return {
-    x: Math.min(Math.max(Math.round(x), area.x), maxX),
-    y: Math.min(Math.max(Math.round(y), area.y), maxY),
-  };
-}
-
 function showOverlayWindow() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return false;
   if (!hasOverlayAccess()) {
     showMainWindow();
     return false;
   }
-  applyContentProtection(overlayWindow, stealthModeEnabled);
+  overlayRequestedVisible = true;
+  if (!overlayReady) return true;
+  const dashboardVisible = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible();
+  if (overlayWindow.isVisible()) {
+    if (dashboardVisible) mainWindow.hide();
+    overlayWindow.focus();
+    return true;
+  }
   overlayWindow.show();
-  overlayWindow.focus();
+  if (dashboardVisible) mainWindow.hide();
   overlayWindow.webContents.send('overlay-visible');
   sendSessionToOverlay();
   broadcastAssistantState();
@@ -801,8 +802,8 @@ function showOverlayWindow() {
 
 function hideOverlayWindow() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return false;
+  overlayRequestedVisible = false;
   overlayWindow.hide();
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   return true;
 }
 
@@ -815,6 +816,7 @@ const DEFAULT_OVERLAY_KEYBINDS = {
   toggleOverlay: 'CommandOrControl+Shift+Space',
   askAi: 'CommandOrControl+Enter',
   clearChat: 'CommandOrControl+R',
+  toggleSession: 'CommandOrControl+Shift+\\',
   scrollUp: 'CommandOrControl+Shift+Up',
   scrollDown: 'CommandOrControl+Shift+Down',
   moveUp: 'CommandOrControl+Up',
@@ -824,6 +826,7 @@ const DEFAULT_OVERLAY_KEYBINDS = {
 };
 
 let activeKeybinds = { ...DEFAULT_OVERLAY_KEYBINDS };
+let recordingKeybind = false;
 let tray = null;
 let quitting = false;
 let localOverlayBuildWatcher = null;
@@ -1059,16 +1062,16 @@ function saveKeybindsToFile(binds) {
 }
 
 function toggleOverlayVisibility() {
+  if (!desktopShellReady) return;
   if (!hasOverlayAccess()) {
     showMainWindow();
     return;
   }
   if (!overlayWindow || overlayWindow.isDestroyed()) {
-    ensureAssistantSession();
-    createOverlayWindow({ undetectable: stealthModeEnabled });
+    if (createOverlayWindow({ undetectable: stealthModeEnabled })) ensureAssistantSession();
     return;
   }
-  if (overlayWindow.isVisible()) {
+  if (overlayRequestedVisible) {
     hideOverlayWindow();
   } else {
     showOverlayWindow();
@@ -1076,6 +1079,11 @@ function toggleOverlayVisibility() {
 }
 
 function showMainWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed() && hasOverlayAccess()) {
+    showOverlayWindow();
+    return;
+  }
+  overlayRequestedVisible = false;
   if (!mainWindow || mainWindow.isDestroyed()) {
     void boot();
     return;
@@ -1083,9 +1091,9 @@ function showMainWindow() {
   // With the taskbar entry removed the tray is the way back, so make sure a
   // minimized window is actually restored instead of merely focused.
   if (mainWindow.isMinimized()) mainWindow.restore();
-  applyContentProtection(mainWindow, stealthModeEnabled);
-  mainWindow.show();
-  mainWindow.focus();
+  if (mainWindow.isVisible()) mainWindow.focus();
+  else mainWindow.show();
+  if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) overlayWindow.hide();
 }
 
 function updateTrayMenu() {
@@ -1132,6 +1140,7 @@ function createTray() {
 function registerGlobalKeybinds() {
   try {
     globalShortcut.unregisterAll();
+    if (recordingKeybind) return;
     const toggleAcc = normalizeElectronAccelerator(activeKeybinds.toggleOverlay);
     if (toggleAcc && typeof toggleAcc === 'string') {
       const registered = globalShortcut.register(toggleAcc, () => {
@@ -1140,6 +1149,20 @@ function registerGlobalKeybinds() {
       if (!registered) {
         console.warn('[keybinds] Failed to register global shortcut:', toggleAcc);
       }
+    }
+
+    const sessionAcc = normalizeElectronAccelerator(activeKeybinds.toggleSession);
+    if (sessionAcc) {
+      globalShortcut.register(sessionAcc, () => {
+        if (!desktopShellReady) return;
+        if (!desktopAuthSession) return showMainWindow();
+        if (isLiveSessionState(assistantSnapshot().status)) {
+          stopAssistantSession();
+          endOverlaySession();
+          return;
+        }
+        if (createOverlayWindow({ undetectable: stealthModeEnabled })) ensureAssistantSession();
+      });
     }
 
     const scrollUpAcc = normalizeElectronAccelerator(activeKeybinds.scrollUp);
@@ -1218,6 +1241,11 @@ function createMainWindow({ hideFromSystem: hideChrome = false } = {}) {
   });
 
   win.removeMenu();
+  win.webContents.on('render-process-gone', () => {
+    if (win !== mainWindow || !recordingKeybind) return;
+    recordingKeybind = false;
+    registerGlobalKeybinds();
+  });
   win.on('maximize', () => win.webContents.send('window:maximized', true));
   win.on('unmaximize', () => win.webContents.send('window:maximized', false));
   // Any legacy window.open calls from the renderer must leave Electron too.
@@ -1406,6 +1434,7 @@ ipcMain.handle('app:relaunch', () => {
 
   // Give the invoke response time to reach the renderer before the process exits.
   setTimeout(() => {
+    if (isLiveSessionState(assistantSnapshot().status)) stopAssistantSession();
     if (devServerUrl) {
       // scripts/dev.mjs watches for this code, respawns Electron, and keeps Vite alive.
       app.exit(RELAUNCH_EXIT_CODE);
@@ -1604,7 +1633,10 @@ function createOverlayWindow(opts = {}) {
   });
 
   overlayWindow = win;
+  overlayReady = false;
+  overlayRequestedVisible = true;
   allowOverlayHardClose = false;
+  win.on('hide', () => { overlayDrag = null; });
   win.setAlwaysOnTop(true, 'screen-saver');
   try {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -1621,18 +1653,19 @@ function createOverlayWindow(opts = {}) {
     applyContentProtection(win, stealthModeEnabled);
   });
 
-  win.on('close', (e) => {
-    if (!allowOverlayHardClose) {
-      e.preventDefault();
-      win.hide();
-    }
+  win.on('close', () => {
+    if (!allowOverlayHardClose && !quitting) stopAssistantSession();
   });
 
   win.on('closed', () => {
-    if (overlayWindow === win) overlayWindow = null;
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
-      mainWindow.show();
-    }
+    if (overlayWindow !== win) return;
+    const restoreDashboard = !quitting && !restarting;
+    overlayWindow = null;
+    overlayDrag = null;
+    overlayReady = false;
+    overlayRequestedVisible = false;
+    if (isLiveSessionState(assistantSnapshot().status)) stopAssistantSession();
+    if (restoreDashboard) showMainWindow();
   });
 
   win.on('blur', () => {
@@ -1647,17 +1680,15 @@ function createOverlayWindow(opts = {}) {
     return { action: 'deny' };
   });
 
-  void win.loadURL(pathToFileURL(paths.html).href);
-
   win.once('ready-to-show', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
-    applyContentProtection(win, stealthModeEnabled);
-    win.show();
-    win.focus();
-    applyContentProtection(win, stealthModeEnabled);
-    win.webContents.send('overlay-visible');
-    sendSessionToOverlay();
-    broadcastAssistantState();
+    if (overlayWindow !== win) return;
+    overlayReady = true;
+    if (overlayRequestedVisible) showOverlayWindow();
+  });
+  void win.loadURL(pathToFileURL(paths.html).href).catch((error) => {
+    if (win.isDestroyed()) return;
+    console.error('[overlay] Could not load the overlay window:', error);
+    win.destroy();
   });
 
   return true;
@@ -1667,10 +1698,25 @@ function endOverlaySession() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return;
   allowOverlayHardClose = true;
   overlayWindow.destroy();
-  overlayWindow = null;
 }
 
 function registerAuthIpc() {
+  const readAppLanguage = () => resolveAppLanguage(loadSettingsPreference().appLanguage, app.getPreferredSystemLanguages());
+  ipcMain.handle('settings:get-app-language', (event) => {
+    const sender = BrowserWindow.fromWebContents(event.sender);
+    return sender && (sender === mainWindow || sender === overlayWindow) ? readAppLanguage() : null;
+  });
+  ipcMain.handle('settings:set-app-language', (event, preference) => {
+    if (!mainWindow || BrowserWindow.fromWebContents(event.sender) !== mainWindow) return null;
+    if (!APP_LANGUAGE_OPTIONS.some(({ value }) => value === preference) || !saveSettingsPreference({ appLanguage: preference })) return null;
+    const language = readAppLanguage();
+    mainWindow.webContents.send('settings:app-language-changed', language);
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.webContents.send('settings:app-language-changed', language);
+    }
+    return language;
+  });
+
   ipcMain.handle('settings:check-for-updates', async () => {
     try {
       const response = await net.fetch('https://api.github.com/repos/KortezJ/HeySolvely-Desktop/releases/tags/latest', {
@@ -1727,6 +1773,18 @@ function registerAuthIpc() {
     return { ok: true };
   });
 
+  ipcMain.handle('auth:clear-deleted-account', (event, userId) => {
+    if (!mainWindow || BrowserWindow.fromWebContents(event.sender) !== mainWindow
+      || !userId || desktopAuthSession?.user?.id !== userId) return { ok: false };
+    if (assistantSnapshot().ownerUserId === userId && isLiveSessionState(assistantSnapshot().status)) {
+      stopAssistantSession();
+    }
+    const cleaned = assistantSessionManager.discardForAccount(userId);
+    desktopAuthSession = null;
+    endOverlaySession();
+    return { ok: cleaned };
+  });
+
   ipcMain.on('auth:session-updated', (event, rawSession) => {
     if (!overlayWindow || BrowserWindow.fromWebContents(event.sender) !== overlayWindow) return;
 
@@ -1752,25 +1810,29 @@ function registerOverlayIpc() {
       return { ok: false, error: 'Sign in to open the overlay.' };
     }
     const undetectable = typeof opts?.undetectable === 'boolean' ? opts.undetectable : stealthModeEnabled;
+    if (!createOverlayWindow({ undetectable })) {
+      return { ok: false, error: 'The local overlay build could not be opened.' };
+    }
     ensureAssistantSession({
       clientSessionId: typeof opts?.resumeSessionId === 'string' ? opts.resumeSessionId : null,
       sessionId: typeof opts?.sessionId === 'string' ? opts.sessionId : null,
     });
-    return {
-      ok: createOverlayWindow({ undetectable }),
-      error: undefined,
-    };
-  });
-
-  ipcMain.handle('overlay:close', () => {
-    hideOverlayWindow();
     return { ok: true };
   });
 
-  // Study-overlay preload uses send('close-overlay')
-  ipcMain.on('close-overlay', (event) => {
-    if (!isAssistantWindow(event.sender)) return;
+  ipcMain.handle('overlay:close', () => {
+    endOverlaySession();
+    return { ok: true };
+  });
+
+  ipcMain.on('hide-overlay', (event) => {
+    if (overlayWindow?.webContents !== event.sender) return;
     hideOverlayWindow();
+  });
+
+  ipcMain.on('close-overlay', (event) => {
+    if (overlayWindow?.webContents !== event.sender) return;
+    endOverlaySession();
   });
 
   ipcMain.on(SESSION_COMMANDS.STOP, (event) => {
@@ -1798,8 +1860,8 @@ function registerOverlayIpc() {
   ipcMain.handle('privacy:get-visibility', () => currentVisibilityState());
 
   ipcMain.on('move-overlay-window', (e, payload) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || win.isDestroyed()) return;
+    const win = overlayWindow;
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
     const distance = Math.min(400, Math.max(1, Number(payload?.distance) || 40));
     const [x, y] = win.getPosition();
     let nextX = x;
@@ -1820,8 +1882,24 @@ function registerOverlayIpc() {
       default:
         break;
     }
-    const clamped = clampOverlayBounds(win, nextX, nextY);
-    win.setPosition(clamped.x, clamped.y);
+    win.setPosition(Math.round(nextX), Math.round(nextY));
+  });
+
+  ipcMain.on('overlay:drag-window', (event, phase) => {
+    const win = overlayWindow;
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    if (phase === 'start' && win.isVisible()) {
+      overlayDrag = { cursor: screen.getCursorScreenPoint(), position: win.getPosition() };
+    } else if (phase === 'move' && overlayDrag && win.isVisible()) {
+      const { cursor, position } = overlayDrag;
+      const point = screen.getCursorScreenPoint();
+      const x = position[0] + point.x - cursor.x;
+      const y = position[1] + point.y - cursor.y;
+      const [currentX, currentY] = win.getPosition();
+      if (x !== currentX || y !== currentY) win.setPosition(x, y);
+    } else if (phase === 'end') {
+      overlayDrag = null;
+    }
   });
 
   ipcMain.on('resize-overlay', (e, scale) => {
@@ -1834,8 +1912,7 @@ function registerOverlayIpc() {
     const nextHeight = Math.round(baseH * s);
     const [x, y] = win.getPosition();
     win.setSize(nextWidth, nextHeight);
-    const clamped = clampOverlayBounds(win, x, y, nextWidth, nextHeight);
-    win.setPosition(clamped.x, clamped.y);
+    win.setPosition(x, y);
   });
 
   ipcMain.on('switch-screen', (e, screenIndex) => {
@@ -1845,19 +1922,20 @@ function registerOverlayIpc() {
     selectedScreenIndex = normalizeScreenIndex(screenIndex, displays.length);
     const display = displays[selectedScreenIndex];
     const [width, height] = win.getSize();
-    const clamped = clampOverlayBounds(
-      win,
-      display.workArea.x + display.workArea.width - width - 20,
-      display.workArea.y + display.workArea.height - height - 20,
-      width,
-      height,
+    win.setPosition(
+      Math.round(display.workArea.x + display.workArea.width - width - 20),
+      Math.round(display.workArea.y + display.workArea.height - height - 20),
     );
-    win.setPosition(clamped.x, clamped.y);
   });
 
   ipcMain.handle('get-screen-count', () => screen.getAllDisplays().length);
 
   ipcMain.handle('keybinds:get', () => ({ ...activeKeybinds }));
+  ipcMain.on('keybinds:recording', (event, recording) => {
+    if (event.sender !== mainWindow?.webContents || typeof recording !== 'boolean') return;
+    recordingKeybind = recording;
+    registerGlobalKeybinds();
+  });
 
   ipcMain.handle('keybinds:set', (_e, newBinds) => {
     if (newBinds && typeof newBinds === 'object') {
@@ -2092,15 +2170,16 @@ function registerOverlayIpc() {
     const previousStatus = assistantSnapshot().status;
     if (previousStatus === 'active') transitionAssistant('capturing');
     assistantSessionManager.recordUsage('screenCaptures');
+    const captureOverlay = overlayWindow;
     const shouldRestoreOverlay = Boolean(
       options?.excludeOverlay &&
-      overlayWindow &&
-      !overlayWindow.isDestroyed() &&
-      overlayWindow.isVisible(),
+      captureOverlay &&
+      !captureOverlay.isDestroyed() &&
+      captureOverlay.isVisible(),
     );
 
     if (shouldRestoreOverlay) {
-      overlayWindow.hide();
+      captureOverlay.hide();
       await new Promise((resolve) => setTimeout(resolve, 80));
     }
 
@@ -2132,9 +2211,9 @@ function registerOverlayIpc() {
       });
       return dataUrl;
     } finally {
-      if (shouldRestoreOverlay && overlayWindow && !overlayWindow.isDestroyed()) {
-        if (typeof overlayWindow.showInactive === 'function') overlayWindow.showInactive();
-        else overlayWindow.show();
+      if (shouldRestoreOverlay && overlayRequestedVisible && overlayWindow === captureOverlay && !captureOverlay.isDestroyed()) {
+        if (typeof captureOverlay.showInactive === 'function') captureOverlay.showInactive();
+        else captureOverlay.show();
       }
       if (previousStatus === 'active' && assistantSnapshot().status === 'capturing') {
         transitionAssistant('active');
@@ -2483,6 +2562,7 @@ app.whenReady().then(() => {
   watchLocalOverlayBuilds();
   const startupDeepLink = process.argv.find((argument) => isDesktopAuthUrl(argument));
   void boot().then(() => {
+    desktopShellReady = true;
     if (startupDeepLink) handleDesktopAuthDeepLink(startupDeepLink);
     // Download updates quietly after the first window is ready. The user only
     // needs to restart from Settings; they never need to visit a download page.
@@ -2507,6 +2587,7 @@ app.on('will-quit', () => {
 app.on('before-quit', () => {
   quitting = true;
   allowOverlayHardClose = true;
+  if (isLiveSessionState(assistantSnapshot().status)) stopAssistantSession();
   clearTimeout(localOverlayReloadTimer);
   localOverlayBuildWatcher?.close?.();
   localOverlayBuildWatcher = null;

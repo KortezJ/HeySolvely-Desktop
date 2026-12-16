@@ -219,13 +219,17 @@
 
 .overlay-tabs {
   --overlay-chat-tab-width: 52px;
-  --overlay-transcript-tab-width: 88px;
+  --overlay-transcript-tab-width: calc(88px + var(--overlay-transcript-label-room, 0px));
   --overlay-tab-gap: 8px;
   display: flex;
   align-items: center;
   gap: var(--overlay-tab-gap);
   z-index: 10;
   transition: opacity 220ms ease, transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.overlay-tabs:lang(es) {
+  --overlay-transcript-label-room: 28px;
 }
 
 .overlay-tab-indicator {
@@ -401,7 +405,7 @@
 
   .overlay-transcript-tabs {
     --overlay-chat-tab-width: 43px;
-    --overlay-transcript-tab-width: 75px;
+    --overlay-transcript-tab-width: calc(75px + var(--overlay-transcript-label-room, 0px));
     --overlay-tab-gap: 4px;
     --overlay-playback-segment-width: 24px;
   }
@@ -431,7 +435,7 @@
 
   .overlay-transcript-tabs {
     --overlay-chat-tab-width: 34px;
-    --overlay-transcript-tab-width: 64px;
+    --overlay-transcript-tab-width: calc(64px + var(--overlay-transcript-label-room, 0px));
     --overlay-tab-gap: 3px;
     --overlay-playback-segment-width: 21px;
   }

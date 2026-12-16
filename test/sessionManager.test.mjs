@@ -62,6 +62,32 @@ test('invalid transitions are rejected and duplicate request ids are not session
   assert.throws(() => manager.transition('idle'), /active.*idle/);
 });
 
+test('relaunch preserves an interrupted session as stopped at its last activity', (t) => {
+  const clock = makeClock();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'heysolvely-session-'));
+  const storagePath = path.join(tempDir, 'session.json');
+  t.after(() => {
+    fs.unlinkSync(storagePath);
+    fs.rmdirSync(tempDir);
+  });
+
+  const manager = new AssistantSessionManager({ storagePath, now: clock.now });
+  manager.start();
+  manager.activate();
+  clock.advance(2_500);
+  const interrupted = manager.appendTranscript('Saved before closing.');
+  clock.advance(60_000);
+
+  const reopened = new AssistantSessionManager({ storagePath, now: clock.now });
+  const recovered = reopened.load();
+  assert.equal(recovered.status, 'stopped');
+  assert.equal(recovered.clientSessionId, interrupted.clientSessionId);
+  assert.equal(recovered.transcript, 'Saved before closing.');
+  assert.equal(recovered.stoppedAt, interrupted.updatedAt);
+  assert.equal(recovered.durationMs, 2_500);
+  assert.equal(new AssistantSessionManager({ storagePath, now: clock.now }).load().stoppedAt, recovered.stoppedAt);
+});
+
 test('a new start after stopping creates a distinct session', () => {
   let id = 0;
   const manager = new AssistantSessionManager({ idFactory: () => `session-${++id}` });

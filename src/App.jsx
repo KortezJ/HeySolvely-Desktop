@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Dashboard from './components/Dashboard.jsx';
 import Auth from './components/Auth.jsx';
-import { supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
+import { DESKTOP_AUTH_STORAGE_KEY, supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
 
 export default function App() {
   const authBypassEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_AUTH_BYPASS === 'true';
@@ -10,6 +10,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState(null);
   const [authHandoff, setAuthHandoff] = useState('idle');
+  const [accountDeleted, setAccountDeleted] = useState(false);
   const [designPreviewEnabled, setDesignPreviewEnabled] = useState(authBypassEnabled);
 
   useEffect(() => {
@@ -111,6 +112,7 @@ export default function App() {
   }, []);
 
   const handleSignIn = async () => {
+    setAccountDeleted(false);
     setAuthHandoff('opening');
     try {
       const result = await window.app?.auth?.openWeb?.({ view: 'sign-in', provider: 'google' });
@@ -146,6 +148,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    setAccountDeleted(false);
     setDesignPreviewEnabled(false);
     try {
       await window.app?.session?.stop?.();
@@ -154,6 +157,35 @@ export default function App() {
       await window.app?.auth?.clearSession?.();
     } catch (err) {
       console.error('[auth] sign-out error:', err);
+    }
+  };
+
+  const handleAccountDeleted = async (userId) => {
+    if (session?.user?.id !== userId) return;
+    try {
+      const result = await window.app?.auth?.clearDeletedAccount?.(userId);
+      if (result?.ok === false) console.warn('[auth] Could not clear all local account data.');
+    } catch (error) {
+      console.error('[auth] Could not clear local account data:', error);
+    }
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.user.id === userId) {
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      }
+    } catch (error) {
+      console.warn('[auth] Could not complete local sign-out:', error);
+    } finally {
+      try {
+        const storedSession = JSON.parse(localStorage.getItem(DESKTOP_AUTH_STORAGE_KEY));
+        if (storedSession?.user?.id === userId) localStorage.removeItem(DESKTOP_AUTH_STORAGE_KEY);
+      } catch {
+        // Leave unreadable local storage to the auth client on its next load.
+      }
+      setSession((current) => current?.user?.id === userId ? null : current);
+      setAccountDeleted(true);
+      setAuthHandoff('idle');
     }
   };
 
@@ -182,6 +214,7 @@ export default function App() {
         checking={!authReady}
         busy={authHandoff === 'opening'}
         handoffState={authHandoff}
+        accountDeleted={accountDeleted}
       />
     );
   }
@@ -192,6 +225,7 @@ export default function App() {
         onStart={handleStart}
         starting={starting}
         onSignOut={handleSignOut}
+        onAccountDeleted={handleAccountDeleted}
         userSession={bypassSession}
       />
       {startError && (

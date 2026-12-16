@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { normalizeTranscriptionLanguage, TRANSCRIPTION_LANGUAGE_OPTIONS } from '../../shared/transcriptionLanguages.js';
 import { isResponseLanguage, RESPONSE_LANGUAGE_OPTIONS } from '../../shared/responseLanguages.js';
+import { APP_LANGUAGE_OPTIONS } from '../../shared/appLanguage.js';
+import { useAppLanguage } from '../../shared/AppLanguageProvider.jsx';
+import { DEFAULT_KEYBINDS, findKeybindDuplicate, humanizeToken, keyboardEventToAccelerator } from '../../overlay-src/lib/keybinds.ts';
+import SecuritySettings from './SecuritySettings.jsx';
+import { SettingsGroup, SettingRow } from './SettingsRows.jsx';
 import './SettingsModal.css';
 
 /* =========================================================================
@@ -60,12 +65,85 @@ export function getAccountName(account) {
     || 'HeySolvely user';
 }
 
-function KeyIcon() {
+function KeyIcon({ title = 'badge 13', ...props }) {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="7.5" cy="15.5" r="5.5" />
-      <path d="m21 3-9.5 9.5" />
-      <path d="m15.5 7.5 3 3" />
+    <svg height="18" width="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <title>{title}</title>
+      <g fill="#F7F7F7">
+        <path d="M15.25,3c-.414,0-.75,.336-.75,.75V14.25c0,.414,.336,.75,.75,.75s.75-.336,.75-.75V3.75c0-.414-.336-.75-.75-.75Z" />
+        <path d="M6.01,7.483l-1.01,.328v-1.062c0-.414-.336-.75-.75-.75s-.75,.336-.75,.75v1.062l-1.01-.328c-.394-.126-.816,.087-.944,.481s.087,.817,.481,.945l1.009,.328-.624,.858c-.244,.335-.17,.804,.166,1.048,.133,.097,.287,.143,.439,.143,.232,0,.461-.107,.607-.309l.624-.859,.624,.859c.146,.202,.375,.309,.607,.309,.152,0,.307-.046,.439-.143,.336-.244,.41-.712,.166-1.048l-.624-.858,1.009-.328c.395-.128,.609-.551,.481-.945-.127-.394-.545-.61-.944-.481Z" />
+        <path d="M12.26,7.483l-1.01,.328v-1.062c0-.414-.336-.75-.75-.75s-.75,.336-.75,.75v1.062l-1.01-.328c-.392-.126-.816,.087-.944,.481s.087,.817,.481,.945l1.009,.328-.624,.858c-.244,.335-.17,.804,.166,1.048,.133,.097,.287,.143,.439,.143,.232,0,.461-.107,.607-.309l.624-.859,.624,.859c.146,.202,.375,.309,.607,.309,.152,0,.307-.046,.439-.143,.336-.244,.41-.712,.166-1.048l-.624-.858,1.009-.328c.395-.128,.609-.551,.481-.945-.127-.394-.547-.61-.944-.481Z" />
+      </g>
+    </svg>
+  );
+}
+
+function SettingsDropdown({ ariaLabel, value, options, disabled = false, onChange }) {
+  const [open, setOpen] = useState(false);
+  const dropdownRef = useRef(null);
+  const selected = options.find((option) => option.value === value) || options[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handlePointerDown = (event) => {
+      if (!dropdownRef.current?.contains(event.target)) setOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="settings-dropdown" ref={dropdownRef}>
+      <button
+        type="button"
+        className="settings-dropdown-trigger"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span>{selected?.label || ''}</span>
+        <svg className="settings-dropdown-chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="m3.25 5.25 3.75 3.5 3.75-3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="settings-dropdown-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`settings-dropdown-option${option.value === value ? ' is-selected' : ''}`}
+              role="option"
+              aria-selected={option.value === value}
+              onClick={() => {
+                setOpen(false);
+                onChange(option.value);
+              }}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <SettingsCheckIcon />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsCheckIcon({ title = 'Selected' }) {
+  return (
+    <svg height="18" width="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <title>{title}</title>
+      <path d="M6.75,15h-.002c-.227,0-.442-.104-.583-.281L2.165,9.719c-.259-.324-.207-.795,.117-1.054,.325-.259,.796-.206,1.054,.117l3.418,4.272L14.667,3.278c.261-.322,.732-.373,1.055-.111,.322,.261,.372,.733,.111,1.055L7.333,14.722c-.143,.176-.357,.278-.583,.278Z" fill="#F7F7F7" />
     </svg>
   );
 }
@@ -131,78 +209,71 @@ function SignOutIcon() {
 }
 
 /* Feature Row Icons */
-function WindowDisplayDotsIcon() {
+function WindowPointerIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="4" width="20" height="16" rx="4" />
-      <path d="M7.5 12h.01M12 12h.01M16.5 12h.01" strokeWidth="2.5" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" fillRule="evenodd" aria-hidden="true">
+      <path d="M14.25 2H3.75A2.75 2.75 0 0 0 1 4.75v8.5A2.75 2.75 0 0 0 3.75 16h5.324a.75.75 0 0 0 0-1.5H3.75c-.689 0-1.25-.561-1.25-1.25V8h13v1.449a.75.75 0 0 0 1.5 0V4.75A2.75 2.75 0 0 0 14.25 2ZM4 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm3 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
+      <path d="M17.324 12.233 11.384 10.063c-.379-.139-.795-.047-1.082.24-.286.287-.377.702-.237 1.081l2.17 5.941c.149.406.536.675.967.675h.022c.439-.01.825-.297.958-.716l.753-2.351 2.352-.752c.419-.134.706-.52.715-.96.009-.44-.266-.837-.678-.988Z" />
     </svg>
   );
 }
 
 function MessageChatDotsIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-      <circle cx="8" cy="12" r="0.8" fill="currentColor" />
-      <circle cx="12" cy="12" r="0.8" fill="currentColor" />
-      <circle cx="16" cy="12" r="0.8" fill="currentColor" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M.75 8.248a6.728 6.728 0 0 1 12.176-3.937.75.75 0 0 1-1.216.879A5.228 5.228 0 0 0 2.952 10.855c.347.652.264 1.606-.03 2.425.502-.143.938-.338 1.165-.486a.75.75 0 0 1 .783-.021c.28.161.687.364 1.206.509a.75.75 0 0 1-.406 1.444 7.17 7.17 0 0 1-1.167-.449c-.804.399-2.051.75-3.043.697a.75.75 0 0 1-.49-1.279c.466-.466.879-1.661.673-2.107A6.694 6.694 0 0 1 .75 8.248Z" />
+      <path d="M12.5 6.997a4.75 4.75 0 0 1 4.132 7.085c-.06.245.143.879.398 1.135a.75.75 0 0 1-.49 1.279c-.661.036-1.476-.169-2.049-.44-.59.274-1.266.442-1.992.442a4.75 4.75 0 1 1 .001-9.501Z" />
     </svg>
   );
 }
 
-function EraserClearIcon() {
+function ScissorsIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
-      <path d="M22 21H7" />
-      <path d="m5 11 9 9" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" fillRule="evenodd" aria-hidden="true">
+      <path d="M9.25 7H6.583A3 3 0 1 0 4 8.5h5.25a.75.75 0 0 0 0-1.5ZM4 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" />
+      <path d="M14.528 2.468a.75.75 0 0 0-1.061.004l-8.59 8.659A3 3 0 1 0 7.738 10.377l6.794-6.849a.75.75 0 0 0-.004-1.06ZM8.5 13.25a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
+      <path d="M13.5135 7h2.7365a.75.75 0 0 1 0 1.5h-2.7365a.75.75 0 0 1 0-1.5Z" />
     </svg>
   );
 }
 
 function MicSessionIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-      <line x1="12" x2="12" y1="19" y2="22" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M9,12c2.206,0,4-1.794,4-4v-3c0-2.206-1.794-4-4-4s-4,1.794-4,4v3c0,2.206,1.794,4,4,4Z" />
+      <path d="M15.25,7.25c-.414,0-.75,.336-.75,.75,0,3.033-2.467,5.5-5.5,5.5s-5.5-2.467-5.5-5.5c0-.414-.336-.75-.75-.75s-.75,.336-.75,.75c0,3.606,2.742,6.583,6.25,6.958v1.292c0,.414,.336,.75,.75,.75s.75-.336,.75-.75v-1.292c3.508-.376,6.25-3.352,6.25-6.958,0-.414-.336-.75-.75-.75Z" />
     </svg>
   );
 }
 
 function BoxChevronUpIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3.5" />
-      <polyline points="8 14 12 10 16 14" />
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      <path d="m10.25,8.5c-.192,0-.384-.073-.53-.22l-3.72-3.72-3.72,3.72c-.293.293-.768.293-1.061,0s-.293-.768,0-1.061L5.47,2.97c.293-.293.768-.293,1.061,0l4.25,4.25c.293.293.293.768,0,1.061-.146.146-.338.22-.53.22Z" />
     </svg>
   );
 }
 
 function BoxChevronDownIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3.5" />
-      <polyline points="8 10 12 14 16 10" />
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      <path d="m6,9.25c-.192,0-.384-.073-.53-.22L1.22,4.78c-.293-.293-.293-.768,0-1.061s.768-.293,1.061,0l3.72,3.72,3.72-3.72c.293-.293.768-.293,1.061,0s.293.768,0,1.061l-4.25,4.25c-.146.146-.338.22-.53.22Z" />
     </svg>
   );
 }
 
 function BoxChevronLeftIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3.5" />
-      <polyline points="14 8 10 12 14 16" />
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="8.125 1.75 3.875 6 8.125 10.25" />
     </svg>
   );
 }
 
 function BoxChevronRightIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3.5" />
-      <polyline points="10 8 14 12 10 16" />
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="3.875 1.75 8.125 6 3.875 10.25" />
     </svg>
   );
 }
@@ -233,7 +304,7 @@ const KEYBINDS_SECTIONS = [
     items: [
       {
         id: 'toggleOverlay',
-        Icon: WindowDisplayDotsIcon,
+        Icon: WindowPointerIcon,
         label: 'Toggle visibility of HeySolvely',
         defaultKeys: ['Ctrl', '\\'],
       },
@@ -245,7 +316,7 @@ const KEYBINDS_SECTIONS = [
       },
       {
         id: 'clearChat',
-        Icon: EraserClearIcon,
+        Icon: ScissorsIcon,
         label: 'Clear the current conversation with HeySolvely',
         defaultKeys: ['Ctrl', 'R'],
       },
@@ -317,25 +388,25 @@ const BILLING_PLANS = [
     id: 'monthly',
     name: 'Monthly',
     price: '$19.99',
+    regularPrice: '$29.99',
     cadence: 'per month',
     description: 'Flexible access for ongoing study.',
-    action: 'Choose monthly',
   },
   {
     id: 'quarterly',
     name: '3-Month',
     price: '$49.99',
+    regularPrice: '$69.99',
     cadence: 'every 3 months',
     description: 'A semester-friendly study plan.',
-    action: 'Choose 3-month',
   },
   {
     id: 'annual',
     name: 'Annual',
     price: '$179.99',
+    regularPrice: '$239.99',
     cadence: 'per year',
     description: 'Best value for the full school year.',
-    action: 'Choose annual',
     featured: true,
   },
 ];
@@ -347,7 +418,7 @@ export const SETTINGS_TABS = [
     id: 'language',
     label: 'Language',
     Icon: LanguageIcon,
-    description: 'Choose the languages HeySolvely listens to and writes in.',
+    description: 'Choose languages for the interface, transcription, and AI responses.',
   },
   {
     id: 'ai-responses',
@@ -358,16 +429,22 @@ export const SETTINGS_TABS = [
   {
     id: 'keybinds',
     label: 'Shortcuts',
-    title: 'Keyboard shortcuts',
+    title: 'Keyboard Shortcuts',
     Icon: KeyboardIcon,
     description: 'Select a shortcut to edit it, then press the new key combination.',
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    Icon: KeyIcon,
+    description: 'Manage your password, signed-in devices, and account deletion.',
   },
   {
     id: 'billing',
     label: 'Billing',
     title: 'Choose your plan',
     Icon: BillingIcon,
-    description: 'Choose a plan for the web and desktop app. Checkout opens in your browser.',
+    description: 'Unlock all features with HeySolvely Pro',
   },
 ];
 
@@ -440,28 +517,33 @@ function createResponseModeId() {
   return globalThis.crypto?.randomUUID?.() || `mode-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function SettingsGroup({ title, children }) {
-  return (
-    <section className="settings-section">
-      <h3 className="settings-section-title">{title}</h3>
-      <div className="settings-items-stack">{children}</div>
-    </section>
-  );
+const KEYCAP_ICONS = {
+  '←': { label: 'Left Arrow', path: 'M1.5 6h9M5 2.5 1.5 6 5 9.5' },
+  '→': { label: 'Right Arrow', path: 'M1.5 6h9M7 2.5l3.5 3.5L7 9.5' },
+  '↑': { label: 'Up Arrow', path: 'M6 1.5v9M2.5 5 6 1.5 9.5 5' },
+  '↓': { label: 'Down Arrow', path: 'M6 1.5v9M2.5 7 6 10.5 9.5 7' },
+  '↵': { label: 'Enter', path: 'M10.5 2v5H1.5m3-3-3 3 3 3' },
+};
+
+function shortcutKeys(accelerator) {
+  return accelerator.split('+').map((key) => key === 'Enter' ? '↵' : humanizeToken(key));
 }
 
-function SettingRow({ title, description, className = '', children }) {
+function ShortcutKeycap({ value }) {
+  const icon = KEYCAP_ICONS[value];
   return (
-    <div className={`settings-row ${className}`}>
-      <div className="settings-text-block">
-        <div className="settings-item-title">{title}</div>
-        {description && <div className="settings-item-sub">{description}</div>}
-      </div>
-      {children}
-    </div>
+    <kbd className={`key-badge${icon ? ' key-badge--symbol' : ''}`}>
+      {icon ? (
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={icon.label}>
+          <path d={icon.path} />
+        </svg>
+      ) : value}
+    </kbd>
   );
 }
 
 export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContactSupport }) {
+  const { t } = useAppLanguage();
   return (
     <>
       <div className="dashboard-sidebar-settings">
@@ -470,23 +552,23 @@ export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContac
             key={id}
             type="button"
             className="dashboard-sidebar-link"
-            title={label}
+            title={t(label)}
             aria-current={activeTab === id ? 'page' : undefined}
             onClick={() => onTabChange(id)}
           >
             <Icon />
-            <span className="dashboard-sidebar-label">{label}</span>
+            <span className="dashboard-sidebar-label">{t(label)}</span>
           </button>
         ))}
-        <button type="button" className="dashboard-sidebar-link" title="Contact Support" aria-haspopup="dialog" onClick={onContactSupport}>
+        <button type="button" className="dashboard-sidebar-link" title={t('Contact Support')} aria-haspopup="dialog" onClick={onContactSupport}>
           <ContactSupportIcon />
-          <span className="dashboard-sidebar-label">Contact Support</span>
+          <span className="dashboard-sidebar-label">{t('Contact Support')}</span>
         </button>
       </div>
       <div className="dashboard-sidebar-footer">
-        <button type="button" className="dashboard-sidebar-link settings-sign-out-item" title="Sign out" onClick={onSignOut}>
+        <button type="button" className="dashboard-sidebar-link settings-sign-out-item" title={t('Sign out')} onClick={onSignOut}>
           <SignOutIcon />
-          <span className="dashboard-sidebar-label">Sign out</span>
+          <span className="dashboard-sidebar-label">{t('Sign out')}</span>
         </button>
       </div>
     </>
@@ -506,6 +588,7 @@ const SUPPORT_SUBJECT_OPTIONS = [
 ];
 
 export function ContactSupportDialog({ onClose }) {
+  const { t } = useAppLanguage();
   const dialogRef = useRef(null);
   const [subject, setSubject] = useState('');
   const [opening, setOpening] = useState(false);
@@ -547,18 +630,24 @@ export function ContactSupportDialog({ onClose }) {
       onCancel={(event) => { if (opening) event.preventDefault(); }}
     >
       <form onSubmit={openSupportEmail}>
-        <h2 id="support-title" className="settings-title">Contact Support</h2>
-        <p className="settings-subtitle">Choose a subject and your default email app will open with it already filled in.</p>
-        <label htmlFor="support-subject">What do you need help with?</label>
-        <select id="support-subject" className="settings-select-btn" required value={subject} disabled={opening} onChange={(event) => setSubject(event.target.value)}>
-          <option value="" disabled>Choose a subject</option>
-          {SUPPORT_SUBJECT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
-        </select>
+        <h2 id="support-title" className="settings-title">{t('Contact Support')}</h2>
+        <p className="settings-subtitle">{t('Choose a subject and your default email app will open with it already filled in.')}</p>
+        <label htmlFor="support-subject">{t('What do you need help with?')}</label>
+        <SettingsDropdown
+          ariaLabel={t('What do you need help with?')}
+          value={subject}
+          options={[
+            { value: '', label: t('Choose a subject') },
+            ...SUPPORT_SUBJECT_OPTIONS.map((option) => ({ value: option, label: t(option) })),
+          ]}
+          disabled={opening}
+          onChange={setSubject}
+        />
         {error && <p className="settings-inline-error" role="alert">{error} You can email {SUPPORT_EMAIL} directly.</p>}
         <div className="support-dialog-actions">
-          <button type="button" className="settings-btn-secondary" disabled={opening} onClick={() => dialogRef.current?.close()}>Cancel</button>
+          <button type="button" className="settings-btn-secondary" disabled={opening} onClick={() => dialogRef.current?.close()}>{t('Cancel')}</button>
           <button type="submit" className="settings-btn-secondary support-send" disabled={opening || !subject}>
-            {opening ? 'Opening…' : 'Open email'}
+            {t(opening ? 'Opening…' : 'Open email')}
           </button>
         </div>
       </form>
@@ -568,15 +657,22 @@ export function ContactSupportDialog({ onClose }) {
 
 export default function SettingsPane({
   activeTab,
+  onOpenBilling,
   onClose,
   session,
+  onAccountDeleted,
   detectable = true,
+  visibilityBusy = false,
+  visibilityError = '',
   onToggleDetectable,
   trayAvailable = true,
   restartRequired = false,
   onRestart,
   relaunching = false,
 }) {
+  const { t, locale, preference: appLanguage, selectLanguage } = useAppLanguage();
+  const [appLanguageSaving, setAppLanguageSaving] = useState(false);
+  const [appLanguageError, setAppLanguageError] = useState(false);
   const isOpen = activeTab !== null;
   const [hardwareAccel, setHardwareAccel] = useState(true);
   const [hardwareAccelBusy, setHardwareAccelBusy] = useState(false);
@@ -611,6 +707,7 @@ export default function SettingsPane({
     customInstructions: localStorage.getItem('overlay_custom_instructions') || '',
   }));
   const [activeResponseModeId, setActiveResponseModeId] = useState('general');
+  const [selectedResponseModeId, setSelectedResponseModeId] = useState(null);
   const [modeFilesBusy, setModeFilesBusy] = useState(false);
   const [modeFilesError, setModeFilesError] = useState('');
   const [proAccess, setProAccess] = useState(false);
@@ -687,7 +784,6 @@ export default function SettingsPane({
               price: formatter.format(plan.price / 100),
               cadence: typeof plan.period === 'string' ? plan.period : fallback?.cadence || '',
               description: typeof plan.description === 'string' ? plan.description : fallback?.description || '',
-              action: fallback?.action || `Choose ${plan.name || plan.id}`,
               featured: plan.id === 'annual',
             };
           });
@@ -765,8 +861,8 @@ export default function SettingsPane({
     !['free', 'basic'].includes(String(billingPass?.plan || billingPass?.tier || '').toLowerCase())
   );
   const memberSince = account.created_at
-    ? new Date(account.created_at).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
-    : 'Current account';
+    ? new Date(account.created_at).toLocaleDateString(locale, { month: 'short', year: 'numeric' })
+    : t('Current account');
 
   const openPricingInBrowser = () => {
     const openExternal = window.app?.openExternal;
@@ -778,73 +874,113 @@ export default function SettingsPane({
   };
 
   const [editingKeybindId, setEditingKeybindId] = useState(null);
-  const [customKeybinds, setCustomKeybinds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cluely-custom-keybinds');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {
-      toggleOverlay: ['Ctrl', '\\'],
-      askAi: ['Ctrl', '↵'],
-      clearChat: ['Ctrl', 'R'],
-      toggleSession: ['Ctrl', 'Shift', '\\'],
-      moveUp: ['Ctrl', '↑'],
-      moveDown: ['Ctrl', '↓'],
-      moveLeft: ['Ctrl', '←'],
-      moveRight: ['Ctrl', '→'],
-      scrollUp: ['Ctrl', 'Shift', '↑'],
-      scrollDown: ['Ctrl', 'Shift', '↓'],
+  const [customKeybinds, setCustomKeybinds] = useState(DEFAULT_KEYBINDS);
+  const [recordedKeys, setRecordedKeys] = useState([]);
+  const [keybindError, setKeybindError] = useState('');
+  const [keybindBusy, setKeybindBusy] = useState(false);
+
+  useEffect(() => {
+    const bridge = window.app?.keybinds;
+    if (!bridge) return;
+    let current = true;
+    const update = (bindings) => {
+      if (current) setCustomKeybinds({ ...DEFAULT_KEYBINDS, ...bindings });
     };
-  });
+    const unsubscribe = bridge.onUpdated(update);
+    void bridge.get().then(update).catch(() => {});
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const resetKeyboardShortcuts = async () => {
+    setEditingKeybindId(null);
+    setKeybindError('');
+    setKeybindBusy(true);
+    try {
+      const result = await window.app?.keybinds?.reset();
+      if (result && !result.ok) throw new Error(result.error);
+      setCustomKeybinds({ ...DEFAULT_KEYBINDS, ...result?.keybinds });
+    } catch {
+      setKeybindError('Could not reset keyboard shortcuts.');
+    } finally {
+      setKeybindBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!editingKeybindId) return;
+    const bridge = window.app?.keybinds;
+    bridge?.setRecording?.(true);
+    let draft = null;
 
-    const handleRecordKeydown = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      if (e.key === 'Escape') {
+    const showModifiers = (event) => {
+      setRecordedKeys([
+        ...(event.ctrlKey ? ['Ctrl'] : []),
+        ...(event.altKey ? ['Alt'] : []),
+        ...(event.shiftKey ? ['Shift'] : []),
+        ...(event.metaKey ? ['Cmd'] : []),
+      ]);
+    };
+    const handleRecordKeydown = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') {
         setEditingKeybindId(null);
         return;
       }
-
-      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) {
+      if (draft || event.repeat) return;
+      const accelerator = keyboardEventToAccelerator(event);
+      if (accelerator) {
+        draft = { accelerator, code: event.code };
+        setRecordedKeys(shortcutKeys(accelerator));
+      } else {
+        showModifiers(event);
+      }
+    };
+    const handleRecordKeyup = async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!draft) {
+        showModifiers(event);
+        return;
+      }
+      if (event.code !== draft.code) return;
+      const { accelerator } = draft;
+      if (findKeybindDuplicate(editingKeybindId, accelerator, customKeybinds)) {
+        draft = null;
+        setKeybindError('That shortcut is already in use.');
+        showModifiers(event);
         return;
       }
 
-      const keys = [];
-      if (e.ctrlKey) keys.push('Ctrl');
-      if (e.shiftKey) keys.push('Shift');
-      if (e.altKey) keys.push('Alt');
-      if (e.metaKey) keys.push('Cmd');
-
-      let mainKey = e.key.toUpperCase();
-      if (e.key === 'Enter') mainKey = '↵';
-      else if (e.key === 'ArrowUp') mainKey = '↑';
-      else if (e.key === 'ArrowDown') mainKey = '↓';
-      else if (e.key === 'ArrowLeft') mainKey = '←';
-      else if (e.key === 'ArrowRight') mainKey = '→';
-      else if (e.key === '\\') mainKey = '\\';
-      else if (e.key === ' ') mainKey = 'Space';
-      else if (e.key.length === 1) mainKey = e.key.toUpperCase();
-
-      keys.push(mainKey);
-
-      setCustomKeybinds((prev) => {
-        const next = { ...prev, [editingKeybindId]: keys };
-        try {
-          localStorage.setItem('cluely-custom-keybinds', JSON.stringify(next));
-        } catch {}
-        return next;
-      });
-
+      const updated = { ...customKeybinds, [editingKeybindId]: accelerator };
       setEditingKeybindId(null);
+      setKeybindBusy(true);
+      try {
+        const result = await bridge?.set(updated);
+        if (result && !result.ok) throw new Error(result.error);
+        setCustomKeybinds({ ...updated, ...result?.keybinds });
+        setKeybindError('');
+      } catch {
+        setKeybindError('Could not save the shortcut.');
+      } finally {
+        setKeybindBusy(false);
+      }
     };
+    const cancelRecording = () => setEditingKeybindId(null);
 
-    window.addEventListener('keydown', handleRecordKeydown, { capture: true });
-    return () => window.removeEventListener('keydown', handleRecordKeydown, { capture: true });
-  }, [editingKeybindId]);
+    window.addEventListener('keydown', handleRecordKeydown, true);
+    window.addEventListener('keyup', handleRecordKeyup, true);
+    window.addEventListener('blur', cancelRecording);
+    return () => {
+      window.removeEventListener('keydown', handleRecordKeydown, true);
+      window.removeEventListener('keyup', handleRecordKeyup, true);
+      window.removeEventListener('blur', cancelRecording);
+      bridge?.setRecording?.(false);
+    };
+  }, [editingKeybindId, customKeybinds]);
 
   useEffect(() => {
     if (activeTab !== 'keybinds') setEditingKeybindId(null);
@@ -1012,8 +1148,8 @@ export default function SettingsPane({
     saveResponsePreferences({ modes, activeModeId });
   };
 
-  const updateActiveResponseMode = (patch) => {
-    const nextModes = responseModes.map((mode) => mode.id === activeResponseModeId
+  const updateSelectedResponseMode = (patch) => {
+    const nextModes = responseModes.map((mode) => mode.id === selectedResponseMode.id
       ? { ...mode, ...patch }
       : mode);
     persistResponseModes(nextModes);
@@ -1033,6 +1169,8 @@ export default function SettingsPane({
       customInstructions: '',
     };
     persistResponseModes([...responseModes, newMode], newMode.id);
+    setSelectedResponseModeId(newMode.id);
+    setModeFilesError('');
   };
 
   const removeResponseMode = (modeId) => {
@@ -1044,15 +1182,15 @@ export default function SettingsPane({
   };
 
   const addResponseModeFiles = async () => {
-    if (!activeResponseMode || modeFilesBusy) return;
+    if (!selectedResponseMode || modeFilesBusy || billingStatus === 'loading') return;
     if (!hasProAccess) {
-      openPricingInBrowser();
+      onOpenBilling();
       return;
     }
     setModeFilesBusy(true);
     setModeFilesError('');
     try {
-      const result = await window.app?.settings?.pickResponseModeFiles?.(activeResponseMode.id);
+      const result = await window.app?.settings?.pickResponseModeFiles?.(selectedResponseMode.id);
       if (!result?.ok) throw new Error(result?.error || 'Could not add reference files.');
       if (Array.isArray(result.modes)) applyResponseModeState(result.modes, result.activeModeId);
       if (Array.isArray(result.errors) && result.errors.length) setModeFilesError(result.errors.join(' '));
@@ -1064,11 +1202,11 @@ export default function SettingsPane({
   };
 
   const removeResponseModeFile = async (attachmentId) => {
-    if (!activeResponseMode || modeFilesBusy) return;
+    if (!selectedResponseMode || modeFilesBusy) return;
     setModeFilesBusy(true);
     setModeFilesError('');
     try {
-      const result = await window.app?.settings?.removeResponseModeFile?.(activeResponseMode.id, attachmentId);
+      const result = await window.app?.settings?.removeResponseModeFile?.(selectedResponseMode.id, attachmentId);
       if (!result?.ok) throw new Error(result?.error || 'Could not remove this reference file.');
       if (Array.isArray(result.modes)) applyResponseModeState(result.modes, result.activeModeId);
     } catch (error) {
@@ -1134,7 +1272,9 @@ export default function SettingsPane({
 
   const currentTab = SETTINGS_TABS.find(({ id }) => id === activeTab);
   if (!currentTab) return null;
-  const activeResponseMode = responseModes.find((mode) => mode.id === activeResponseModeId) || responseModes[0];
+  const selectedResponseMode = responseModes.find((mode) => mode.id === selectedResponseModeId)
+    || responseModes.find((mode) => mode.id === activeResponseModeId)
+    || responseModes[0];
   const recurringPlans = pricingPlans.filter(({ id }) => id === 'monthly' || id === 'annual');
   const recurringPlan = recurringPlans.find(({ id }) => id === billingCycle) ?? recurringPlans[0];
   const billingCards = [
@@ -1146,8 +1286,16 @@ export default function SettingsPane({
     <section key={activeTab} className={`settings-content${activeTab === 'billing' ? ' settings-content--billing' : ''}`} aria-labelledby="settings-page-title">
       <div className="settings-tab-pane">
         <header className="settings-header">
-          <h2 id="settings-page-title" className="settings-title">{currentTab.title || currentTab.label}</h2>
-          <p className="settings-subtitle">{currentTab.description}</p>
+          <h2 id="settings-page-title" className="settings-title">{t(currentTab.title || currentTab.label)}</h2>
+          <p className="settings-subtitle">{t(currentTab.description)}</p>
+          {activeTab === 'keybinds' && (
+            <div className="keybind-toolbar">
+              <button type="button" className="settings-btn-secondary" disabled={keybindBusy} onClick={() => void resetKeyboardShortcuts()}>
+                {t('Reset all shortcuts')}
+              </button>
+              {keybindError && <p className="settings-inline-error" role="status">{keybindError}</p>}
+            </div>
+          )}
         </header>
 
         {preferenceError?.tab === activeTab && (
@@ -1159,8 +1307,8 @@ export default function SettingsPane({
             {restartRequired && (
               <div className="settings-restart-notice" role="status">
                 <div className="settings-restart-text">
-                  <div className="settings-restart-title">Restart required</div>
-                  <div className="settings-restart-sub">Your changes take effect after HeySolvely restarts.</div>
+                  <div className="settings-restart-title">{t('Restart required')}</div>
+                  <div className="settings-restart-sub">{t('Your changes take effect after HeySolvely restarts.')}</div>
                 </div>
                 <button
                   type="button"
@@ -1168,7 +1316,7 @@ export default function SettingsPane({
                   onClick={onRestart}
                   disabled={relaunching}
                 >
-                  {relaunching ? 'Restarting…' : 'Restart now'}
+                  {t(relaunching ? 'Restarting…' : 'Restart now')}
                 </button>
               </div>
             )}
@@ -1176,7 +1324,7 @@ export default function SettingsPane({
             <SettingsGroup title="Desktop app">
               <SettingRow
                 title="App version"
-                description={<span role="status">{updateDetail || (appVersion ? `Version ${appVersion}` : 'Check for the latest version of HeySolvely.')}</span>}
+                description={<span role="status">{updateDetail ? t(updateDetail) : appVersion ? t('Version {version}', { version: appVersion }) : t('Check for the latest version of HeySolvely.')}</span>}
               >
                 <button
                   type="button"
@@ -1184,7 +1332,7 @@ export default function SettingsPane({
                   onClick={handleUpdateAction}
                   disabled={['checking', 'downloading', 'installing', 'unavailable'].includes(updateState)}
                 >
-                  {updateStatus}
+                  {t(updateStatus)}
                 </button>
               </SettingRow>
 
@@ -1203,7 +1351,7 @@ export default function SettingsPane({
                   disabled={autoLaunchBusy || !autoLaunchSupported}
                   role="switch"
                   aria-checked={autoLaunch}
-                  aria-label="Open at startup"
+                  aria-label={t('Open at startup')}
                 >
                   <span className="settings-switch-thumb" />
                 </button>
@@ -1222,7 +1370,7 @@ export default function SettingsPane({
                   disabled={hardwareAccelBusy}
                   role="switch"
                   aria-checked={hardwareAccel}
-                  aria-label="Hardware acceleration"
+                  aria-label={t('Hardware acceleration')}
                 >
                   <span className="settings-switch-thumb" />
                 </button>
@@ -1242,47 +1390,49 @@ export default function SettingsPane({
                   type="button"
                   className={`settings-switch ${!detectable ? 'is-checked' : ''}`}
                   onClick={onToggleDetectable}
+                  disabled={visibilityBusy}
                   role="switch"
                   aria-checked={!detectable}
-                  aria-label="Undetectable mode"
+                  aria-label={t('Undetectable mode')}
                 >
                   <span className="settings-switch-thumb" />
                 </button>
               </SettingRow>
+              {visibilityError && <p className="settings-inline-error" role="status">{visibilityError}</p>}
             </SettingsGroup>
 
             <SettingsGroup title="Audio">
               <SettingRow title="Audio source" description="Use system audio or your microphone for live transcription." className="settings-row--field">
-                <select
-                  className="settings-select-btn"
-                  aria-label="Audio source"
+                <SettingsDropdown
+                  ariaLabel={t('Audio source')}
                   value={audioSource}
+                  options={[
+                    { value: 'system', label: t('System audio') },
+                    { value: 'microphone', label: t('Microphone') },
+                  ]}
                   disabled={preferenceBusy}
-                  onChange={(event) => void changePreference(
-                    event.target.value, 'lecture_audio_source', setAudioSource,
+                  onChange={(value) => void changePreference(
+                    value, 'lecture_audio_source', setAudioSource,
                     (value) => window.app?.overlay?.setAudioSource?.(value),
                   )}
-                >
-                  <option value="system">System audio</option>
-                  <option value="microphone">Microphone</option>
-                </select>
+                />
               </SettingRow>
             </SettingsGroup>
 
             <SettingsGroup title="Overlay appearance">
               <SettingRow title="Theme" description="Choose Glass or Charcoal for the overlay." className="settings-row--field">
-                <select
-                  className="settings-select-btn"
-                  aria-label="Overlay theme"
+                <SettingsDropdown
+                  ariaLabel={t('Overlay theme')}
                   value={backgroundTheme}
-                  onChange={(event) => {
-                    setBackgroundTheme(event.target.value);
-                    savePreference('background_theme', event.target.value, 'backgroundThemeChanged');
+                  options={[
+                    { value: 'transparent', label: t('Glass') },
+                    { value: 'light-black', label: t('Charcoal') },
+                  ]}
+                  onChange={(value) => {
+                    setBackgroundTheme(value);
+                    savePreference('background_theme', value, 'backgroundThemeChanged');
                   }}
-                >
-                  <option value="transparent">Glass</option>
-                  <option value="light-black">Charcoal</option>
-                </select>
+                />
               </SettingRow>
 
               <SettingRow title="Opacity" description="Adjust how transparent the overlay appears." className="settings-row--field">
@@ -1293,7 +1443,7 @@ export default function SettingsPane({
                     min="0.1"
                     max="1"
                     step="0.05"
-                    aria-label="Overlay opacity"
+                    aria-label={t('Overlay opacity')}
                     aria-valuetext={`${Math.round(overlayOpacity * 100)}%`}
                     value={overlayOpacity}
                     onChange={(event) => {
@@ -1314,7 +1464,7 @@ export default function SettingsPane({
                     min="0.8"
                     max="1.2"
                     step="0.05"
-                    aria-label="Overlay scale"
+                    aria-label={t('Overlay scale')}
                     aria-valuetext={`${Math.round(overlayScale * 100)}%`}
                     value={overlayScale}
                     onChange={(event) => {
@@ -1332,183 +1482,226 @@ export default function SettingsPane({
         )}
 
         {activeTab === 'language' && (
-          <SettingsGroup title="Input and output">
+          <>
+            <SettingsGroup title="Interface">
+              <SettingRow title="App language" description="Choose the language for HeySolvely’s menus and screens." className="settings-row--field">
+                <SettingsDropdown
+                  ariaLabel={t('App language')}
+                  value={appLanguage}
+                  options={APP_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
+                  disabled={appLanguageSaving}
+                  onChange={async (value) => {
+                    setAppLanguageSaving(true);
+                    setAppLanguageError(false);
+                    try {
+                      await selectLanguage(value);
+                    } catch {
+                      setAppLanguageError(true);
+                    } finally {
+                      setAppLanguageSaving(false);
+                    }
+                  }}
+                />
+              </SettingRow>
+            </SettingsGroup>
+            {appLanguageError && <p className="settings-inline-error" role="alert">{t('Could not save the app language. Try again.')}</p>}
+            <SettingsGroup title="Input and output">
               <SettingRow title="Transcript language" description="Choose the language spoken in your audio or let HeySolvely detect it." className="settings-row--field">
-                <select
-                  className="settings-select-btn"
-                  aria-label="Transcript language"
+                <SettingsDropdown
+                  ariaLabel={t('Transcript language')}
                   value={transcriptionLanguage}
+                  options={TRANSCRIPTION_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
                   disabled={preferenceBusy}
-                  onChange={(event) => void changePreference(
-                    event.target.value, 'transcription_language', setTranscriptionLanguage,
+                  onChange={(value) => void changePreference(
+                    value, 'transcription_language', setTranscriptionLanguage,
                     (value) => window.app?.overlay?.setTranscriptionLanguage?.(value),
                   )}
-                >
-                  {TRANSCRIPTION_LANGUAGE_OPTIONS.map(({ value, label }) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
+                />
               </SettingRow>
 
               <SettingRow title="Response language" description="Set the language for AI answers and summaries." className="settings-row--field">
-                <select
-                  className="settings-select-btn"
-                  aria-label="Response language"
+                <SettingsDropdown
+                  ariaLabel={t('Response language')}
                   value={responseLanguage}
+                  options={RESPONSE_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
                   disabled={preferenceBusy}
-                  onChange={(event) => void changePreference(
-                    event.target.value, 'overlay_response_language', setResponseLanguage,
+                  onChange={(value) => void changePreference(
+                    value, 'overlay_response_language', setResponseLanguage,
                     (value) => window.app?.settings?.setResponsePreferences?.({ responseLanguage: value }),
                   )}
-                >
-                  {RESPONSE_LANGUAGE_OPTIONS.map(({ value, label }) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
+                />
               </SettingRow>
-          </SettingsGroup>
+            </SettingsGroup>
+          </>
+        )}
+
+        {activeTab === 'security' && (
+          <SecuritySettings
+            key={session?.user?.id}
+            session={session}
+            serviceOrigin={BILLING_WEB_ORIGIN}
+            onAccountDeleted={onAccountDeleted}
+            onOpenBilling={onOpenBilling}
+          />
         )}
 
         {activeTab === 'ai-responses' && (
-          <>
-            <SettingsGroup title="Your modes">
-              <div className="settings-modes-list">
-                {responseModes.map((mode) => (
-                  <div key={mode.id} className={`settings-mode-item${mode.id === activeResponseModeId ? ' is-active' : ''}`}>
-                    <button
-                      type="button"
-                      className="settings-mode-select"
-                      aria-pressed={mode.id === activeResponseModeId}
-                      onClick={() => selectResponseMode(mode.id)}
-                    >
-                      <span className="settings-mode-name">{mode.name}</span>
-                      <span className="settings-mode-status">{mode.id === activeResponseModeId ? 'Active' : 'Use mode'}</span>
-                    </button>
-                    {mode.id !== 'general' && (
-                      <button
-                        type="button"
-                        className="settings-mode-remove"
-                        aria-label={`Remove ${mode.name} mode`}
-                        onClick={() => removeResponseMode(mode.id)}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <button type="button" className="settings-btn-secondary settings-mode-add" onClick={addResponseMode}>
-                  + New mode
-                </button>
-              </div>
-            </SettingsGroup>
-
-            {activeResponseMode && (
-              <SettingsGroup title={`${activeResponseMode.name} settings`}>
-                <SettingRow title="Mode name" description="Give this mode a name you will recognize later." className="settings-row--field">
-                  <input
-                    className="settings-text-input"
-                    aria-label="Mode name"
-                    value={activeResponseMode.name}
-                    maxLength={48}
-                    disabled={activeResponseMode.id === 'general'}
-                    onChange={(event) => updateActiveResponseMode({ name: event.target.value.slice(0, 48) })}
-                  />
-                </SettingRow>
-
-                <SettingRow title="Response style" description="Choose how much detail you want in an answer." className="settings-row--field">
-                <select
-                  className="settings-select-btn"
-                  aria-label="Response style"
-                  value={responseStyle}
-                  onChange={(event) => {
-                    const style = event.target.value;
-                    updateActiveResponseMode({ responseStyle: style });
+          <div className="settings-modes-workspace">
+            <aside className="settings-modes-list" aria-label={t('Your modes')}>
+              <button type="button" className="settings-btn-secondary settings-mode-add" onClick={addResponseMode} disabled={modeFilesBusy}>
+                {t('+ New mode')}
+              </button>
+              {responseModes.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  className="settings-mode-select"
+                  aria-pressed={mode.id === selectedResponseMode.id}
+                  disabled={modeFilesBusy}
+                  onClick={() => {
+                    setSelectedResponseModeId(mode.id);
+                    setModeFilesError('');
                   }}
                 >
-                  {RESPONSE_STYLE_OPTIONS.map(({ value, label }) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-                </SettingRow>
+                  <DocumentIcon />
+                  <span className="settings-mode-name">{mode.id === 'general' ? t(mode.name) : mode.name}</span>
+                  {mode.id === activeResponseModeId && <span className="settings-mode-status">{t('Active')}</span>}
+                </button>
+              ))}
+            </aside>
 
-                <SettingRow title="What should HeySolvely know?" description="Add context about what you’re studying, your experience level, or how you want answers explained." className="settings-row--stacked">
-                  <textarea
-                    className="settings-preference-textarea"
-                    aria-label="Custom response instructions"
-                    value={customInstructions}
-                    maxLength={1200}
-                    placeholder="I’m taking introductory calculus. Define unfamiliar symbols and use short steps."
-                    dir="auto"
-                    onChange={(event) => updateActiveResponseMode({ customInstructions: event.target.value.slice(0, 1200) })}
+            <div className="settings-mode-editor">
+              <div className="settings-mode-editor-heading">
+                <h3>{selectedResponseMode.id === 'general' ? t(selectedResponseMode.name) : selectedResponseMode.name}</h3>
+                <div className="settings-mode-editor-actions">
+                  <button
+                    type="button"
+                    className="settings-btn-secondary"
+                    disabled={modeFilesBusy || selectedResponseMode.id === activeResponseModeId}
+                    onClick={() => selectResponseMode(selectedResponseMode.id)}
+                  >
+                    {t(selectedResponseMode.id === activeResponseModeId ? 'Active mode' : 'Set active')}
+                  </button>
+                  {selectedResponseMode.id !== 'general' && (
+                    <button
+                      type="button"
+                      className="settings-mode-remove"
+                      disabled={modeFilesBusy}
+                      onClick={() => removeResponseMode(selectedResponseMode.id)}
+                    >
+                      {t('Remove')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="settings-mode-fields">
+                {selectedResponseMode.id !== 'general' && (
+                  <label>
+                    <span>{t('Mode name')}</span>
+                    <input
+                      className="settings-text-input"
+                      value={selectedResponseMode.name}
+                      maxLength={48}
+                      onChange={(event) => updateSelectedResponseMode({ name: event.target.value })}
+                    />
+                  </label>
+                )}
+                <label>
+                  <span>{t('Response style')}</span>
+                  <SettingsDropdown
+                    ariaLabel={t('Response style')}
+                    value={selectedResponseMode.responseStyle}
+                    options={RESPONSE_STYLE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
+                    onChange={(value) => updateSelectedResponseMode({ responseStyle: value })}
                   />
-                </SettingRow>
+                </label>
+              </div>
 
-                <SettingRow title="Reference files" description="Give this mode your own notes and documents as private context. This is a Pro feature." className="settings-row--stacked">
-                  <div className="settings-mode-files">
-                    <div className="settings-mode-files-toolbar">
-                      <span className="settings-badge-pro">PRO</span>
-                      <button
-                        type="button"
-                        className="settings-btn-secondary settings-mode-files-add"
-                        disabled={modeFilesBusy || billingStatus === 'loading'}
-                        onClick={() => void addResponseModeFiles()}
-                      >
-                        {modeFilesBusy ? 'Working…' : billingStatus === 'loading' ? 'Checking plan…' : hasProAccess ? '+ Add files' : 'Unlock with Pro'}
-                      </button>
-                    </div>
-                    {activeResponseMode.attachments?.length > 0 && (
-                      <div className="settings-mode-files-list" aria-label="Attached reference files">
-                        {activeResponseMode.attachments.map((attachment) => (
-                          <div className="settings-mode-file" key={attachment.id}>
-                            <div className="settings-mode-file-copy">
-                              <span className="settings-mode-file-name" title={attachment.name}>{attachment.name}</span>
-                              <span className="settings-mode-file-meta">
-                                {attachment.extension ? attachment.extension.toUpperCase() : 'FILE'} · {attachment.characters.toLocaleString()} characters{attachment.truncated ? ' · shortened' : ''}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              className="settings-mode-file-remove"
-                              disabled={modeFilesBusy}
-                              onClick={() => void removeResponseModeFile(attachment.id)}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <p className="settings-mode-files-note">Text notes, Markdown, CSV, JSON, Word, and text-based PDF files · up to 5 files per mode.</p>
-                    {modeFilesError && <p className="settings-inline-error" role="status">{modeFilesError}</p>}
+              <label className="settings-mode-prompt">
+                <span className="settings-section-title">{t('Response instructions')}</span>
+                <textarea
+                  className="settings-preference-textarea"
+                  value={selectedResponseMode.customInstructions}
+                  maxLength={1200}
+                  placeholder={t('I’m taking introductory calculus. Define unfamiliar symbols and use short steps.')}
+                  dir="auto"
+                  onChange={(event) => updateSelectedResponseMode({ customInstructions: event.target.value })}
+                />
+              </label>
+
+              <section className="settings-mode-reference" aria-labelledby="mode-reference-title">
+                <h4 id="mode-reference-title" className="settings-section-title">{t('Reference files')}</h4>
+                <div className="settings-mode-files">
+                  <div className="settings-mode-files-toolbar">
+                    <p className="settings-mode-files-note">{t('Add notes or documents for this mode to reference.')}</p>
+                    <button
+                      type="button"
+                      className="settings-btn-secondary settings-mode-files-add"
+                      disabled={modeFilesBusy || billingStatus === 'loading'}
+                      onClick={() => void addResponseModeFiles()}
+                    >
+                      {t(modeFilesBusy ? 'Working…' : billingStatus === 'loading' ? 'Checking plan…' : '+ Add files')}
+                    </button>
                   </div>
-                </SettingRow>
-              </SettingsGroup>
-            )}
-          </>
+                  {selectedResponseMode.attachments?.length > 0 && (
+                    <div className="settings-mode-files-list" aria-label={t('Attached reference files')}>
+                      {selectedResponseMode.attachments.map((attachment) => (
+                        <div className="settings-mode-file" key={attachment.id}>
+                          <div className="settings-mode-file-copy">
+                            <span className="settings-mode-file-name" title={attachment.name}>{attachment.name}</span>
+                            <span className="settings-mode-file-meta">
+                              {attachment.extension ? attachment.extension.toUpperCase() : t('FILE')} · {t('{count} characters', { count: attachment.characters.toLocaleString(locale) })}{attachment.truncated ? ` · ${t('shortened')}` : ''}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="settings-mode-file-remove"
+                            disabled={modeFilesBusy}
+                            onClick={() => void removeResponseModeFile(attachment.id)}
+                          >
+                            {t('Remove')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {hasProAccess && <p className="settings-mode-files-note">{t('Text notes, Markdown, CSV, JSON, Word, and text-based PDF files · up to 5 files per mode.')}</p>}
+                  {modeFilesError && <p className="settings-inline-error" role="status">{modeFilesError}</p>}
+                </div>
+              </section>
+            </div>
+
+          </div>
         )}
 
         {activeTab === 'keybinds' && KEYBINDS_SECTIONS.map((section) => (
           <SettingsGroup title={section.title} key={section.title}>
             {section.items.map((item) => {
-              const keys = customKeybinds[item.id] || item.defaultKeys;
               const isEditing = editingKeybindId === item.id;
+              const keys = isEditing ? recordedKeys : shortcutKeys(customKeybinds[item.id]);
               return (
                 <button
                   key={item.id}
                   type="button"
                   className={`settings-row keybind-row ${isEditing ? 'is-editing' : ''}`}
                   aria-pressed={isEditing}
-                  onClick={() => setEditingKeybindId(isEditing ? null : item.id)}
+                  disabled={keybindBusy}
+                  onClick={() => {
+                    setRecordedKeys([]);
+                    setKeybindError('');
+                    setEditingKeybindId(isEditing ? null : item.id);
+                  }}
                 >
                   <span className="keybind-row-left">
                     <span className="keybind-icon" aria-hidden="true"><item.Icon /></span>
-                    <span className="keybind-label">{item.label}</span>
+                    <span className="keybind-label">{t(item.label)}</span>
                   </span>
                   <span className="keybind-keys">
-                    {isEditing ? (
-                      <span className="key-badge is-recording">Press keys…</span>
+                    {isEditing && !keys.length ? (
+                      <span className="key-badge is-recording">{t('Press keys…')}</span>
                     ) : keys.map((key, index) => (
-                      <kbd key={index} className="key-badge">{key}</kbd>
+                      <ShortcutKeycap key={index} value={key} />
                     ))}
                   </span>
                 </button>
@@ -1528,12 +1721,12 @@ export default function SettingsPane({
                     <div className="settings-item-sub">{accountEmail}</div>
                   </div>
                 </div>
-                <span className="settings-badge-pro">{accountPlan} PLAN</span>
+                <span className="settings-badge-pro">{t('{plan} PLAN', { plan: t(accountPlan) })}</span>
               </div>
             </div>
             <SettingsGroup title="Account details">
               <SettingRow title="Account status">
-                <span className="settings-status-badge">Signed in</span>
+                <span className="settings-status-badge">{t('Signed in')}</span>
               </SettingRow>
               <SettingRow title="Member since">
                 <span className="settings-value">{memberSince}</span>
@@ -1549,30 +1742,36 @@ export default function SettingsPane({
 
         {activeTab === 'billing' && (
           <>
-            <section className="billing-plans" aria-label="Solvely subscription plans">
-              {recurringPlan && recurringPlans.length > 1 && (
-                <div className="billing-cycle-toggle" role="group" aria-label="Billing cycle">
+            <section className="billing-plans" aria-label={t('Solvely subscription plans')}>
+              {recurringPlans.length > 1 && (
+                <div className="billing-cycle-toggle" role="group" aria-label={t('Billing cycle')}>
                   {[['monthly', 'Monthly'], ['annual', 'Yearly']].map(([id, label]) => (
                     <button key={id} type="button" aria-pressed={recurringPlan.id === id} onClick={() => setBillingCycle(id)}>
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
               )}
               <div className="billing-plan-grid">
                 {billingCards.map(({ key, plan }) => (
-                  <article className={`billing-plan-card${key === 'recurring' ? ' is-recurring' : ''}`} key={key}>
+                  <article className={`billing-plan-card${key === 'recurring' ? ' is-recurring' : ''}${key === 'quarterly' ? ' is-quarterly' : ''}${plan.featured ? ' is-featured' : ''}`} data-plan={plan.id} key={key}>
                     <div className="billing-plan-heading">
-                      <h3 className="billing-plan-name">{plan.id === 'annual' ? 'Yearly' : plan.name}</h3>
-                      {plan.featured && <span className="billing-plan-badge">Best value</span>}
+                      <h3 className="billing-plan-name">{t('Pro Plan')} <span aria-hidden="true">/</span> {t(plan.id === 'annual' ? 'Yearly' : plan.id === 'quarterly' ? '3-Month' : 'Monthly')}</h3>
+                      {plan.featured && <span className="billing-plan-badge">{t('Best value')}</span>}
                     </div>
                     <div className="billing-plan-rate">
+                      <del className="billing-plan-regular-price">{plan.regularPrice}</del>
                       <span className="billing-plan-price">{plan.price}</span>
-                      <span className="billing-plan-cadence">{plan.cadence}</span>
+                      <span className="billing-plan-cadence">{t(plan.cadence)}</span>
                     </div>
-                    <p className="billing-plan-description">{plan.description}</p>
-                    <button type="button" className="billing-plan-button" onClick={openPricingInBrowser}>
-                      {plan.id === 'annual' ? 'Choose yearly' : plan.action}
+                    <p className="billing-plan-description">{t(plan.description)}</p>
+                    <ul className="billing-plan-features">
+                      <li className="is-unlimited"><span className="billing-feature-icon" aria-hidden="true">∞</span>{t('Unlimited AI Responses')}</li>
+                      <li className="is-unlimited"><span className="billing-feature-icon" aria-hidden="true">∞</span>{t('Unlimited access to latest AI models')}</li>
+                      <li><SettingsCheckIcon title="Included" />{t('Priority Support')}</li>
+                    </ul>
+                    <button type="button" className="btn-primary btn-primary--sky billing-plan-button" onClick={openPricingInBrowser}>
+                      {t('Upgrade')}
                     </button>
                   </article>
                 ))}
@@ -1581,7 +1780,7 @@ export default function SettingsPane({
             <div className="settings-items-stack">
               <SettingRow title="Already subscribed?" description="Manage your subscription and invoices on the website.">
                 <button type="button" className="settings-btn-secondary" onClick={openPricingInBrowser}>
-                  Manage plan
+                  {t('Manage plan')}
                 </button>
               </SettingRow>
             </div>

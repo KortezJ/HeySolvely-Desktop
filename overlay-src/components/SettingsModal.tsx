@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { XIcon } from './Icons';
 import OverlaySelect from './OverlaySelect';
 import type { LectureAudioSource } from '../lib/deepgram';
+import { useAppLanguage } from '../../shared/AppLanguageProvider.jsx';
 
 interface SettingsProps {
   onClose: () => void;
@@ -26,6 +27,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
   lectureContextEnabled,
   onLectureContextChange,
 }) => {
+  const { t } = useAppLanguage();
   const [backgroundTheme, setBackgroundTheme] = useState(() => localStorage.getItem('background_theme') || 'transparent');
   const [overlayScale, setOverlayScale] = useState(() => parseFloat(localStorage.getItem('overlay_scale') || '1.0'));
   const [overlayOpacity, setOverlayOpacity] = useState(() => parseFloat(localStorage.getItem('overlay_opacity') || '1.0'));
@@ -109,7 +111,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
 
       <div style={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="overlay-settings-title">
         <div style={{ ...styles.header, position: 'relative' }}>
-          <span id="overlay-settings-title" style={styles.title}>Overlay Settings</span>
+          <span id="overlay-settings-title" style={styles.title}>{t('Overlay Settings')}</span>
           <button
             type="button"
             onClick={(e) => {
@@ -141,7 +143,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
               outline: 'none',
               ...({ WebkitAppRegion: 'no-drag' } as React.CSSProperties),
             }}
-            aria-label="Close Settings"
+            aria-label={t('Close Settings')}
             onMouseEnter={(e) => {
               e.currentTarget.style.color = '#ffffff';
               e.currentTarget.style.background = 'rgba(239, 68, 68, 0.85)';
@@ -161,14 +163,14 @@ const SettingsModal: React.FC<SettingsProps> = ({
 
         <div style={styles.scrollableContent}>
           <div style={styles.tabContent}>
-            <section aria-label="Overlay preferences">
+            <section aria-label={t('Overlay preferences')}>
               {/* Appearance & Scaling */}
-              <div style={styles.sectionHeader}>Appearance & Scaling</div>
+              <div style={styles.sectionHeader}>{t('Appearance & Scaling')}</div>
 
               <div style={styles.settingRowHorizontal}>
                 <div style={styles.cardHeader}>
-                  <span style={styles.cardLabel}>Background Theme</span>
-                  <span style={styles.cardHint}>Glass overlay or charcoal style.</span>
+                  <span style={styles.cardLabel}>{t('Background Theme')}</span>
+                  <span style={styles.cardHint}>{t('Glass overlay or charcoal style.')}</span>
                 </div>
                 <div style={{ ...styles.segmentedContainer, width: '160px', flexShrink: 0 }}>
                   <button
@@ -179,7 +181,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
                       ...(backgroundTheme === 'transparent' ? styles.segmentedBtnActive : {}),
                     }}
                   >
-                    <span>Glass</span>
+                    <span>{t('Glass')}</span>
                   </button>
                   <button
                     type="button"
@@ -189,17 +191,17 @@ const SettingsModal: React.FC<SettingsProps> = ({
                       ...(backgroundTheme === 'light-black' ? styles.segmentedBtnActive : {}),
                     }}
                   >
-                    <span>Charcoal</span>
+                    <span>{t('Charcoal')}</span>
                   </button>
                 </div>
               </div>
 
               <div style={styles.settingRow}>
                 <div style={styles.cardHeaderWithAction}>
-                  <span style={styles.cardLabel}>Overlay Opacity</span>
+                  <span style={styles.cardLabel}>{t('Overlay Opacity')}</span>
                   <span style={styles.badge}>{Math.round(overlayOpacity * 100)}%</span>
                 </div>
-                <div style={styles.cardHint}>Adjust main card translucency.</div>
+                <div style={styles.cardHint}>{t('Adjust main card translucency.')}</div>
                 <input
                   type="range"
                   min="0.1"
@@ -213,10 +215,10 @@ const SettingsModal: React.FC<SettingsProps> = ({
 
               <div style={styles.settingRow}>
                 <div style={styles.cardHeaderWithAction}>
-                  <span style={styles.cardLabel}>Scale Zoom Factor</span>
+                  <span style={styles.cardLabel}>{t('Scale Zoom Factor')}</span>
                   <span style={styles.badge}>{Math.round(overlayScale * 100)}%</span>
                 </div>
-                <div style={styles.cardHint}>Resize the overlay window scale.</div>
+                <div style={styles.cardHint}>{t('Resize the overlay window scale.')}</div>
                 <input
                   type="range"
                   min="0.8"
@@ -230,12 +232,12 @@ const SettingsModal: React.FC<SettingsProps> = ({
 
               <div style={styles.divider} />
 
-              <div style={styles.sectionHeader}>Transcript</div>
+              <div style={styles.sectionHeader}>{t('Transcript')}</div>
 
               <div style={styles.settingRowHorizontal}>
                 <div style={styles.cardHeader}>
-                  <span style={styles.cardLabel}>Audio Source</span>
-                  <span style={styles.cardHint}>Choose what the live transcript listens to.</span>
+                  <span style={styles.cardLabel}>{t('Audio source')}</span>
+                  <span style={styles.cardHint}>{t('Choose what the live transcript listens to.')}</span>
                 </div>
                 <div style={{ ...styles.segmentedContainer, width: '188px', flexShrink: 0 }}>
                   <button
@@ -246,7 +248,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
                       ...(activeAudioSource === 'microphone' ? styles.segmentedBtnActive : {}),
                     }}
                   >
-                    Microphone
+                    {t('Microphone')}
                   </button>
                   <button
                     type="button"
@@ -256,22 +258,22 @@ const SettingsModal: React.FC<SettingsProps> = ({
                       ...(activeAudioSource === 'system' ? styles.segmentedBtnActive : {}),
                     }}
                   >
-                    System audio
+                    {t('System audio')}
                   </button>
                 </div>
               </div>
 
               <div style={styles.audioSourceNote}>
-                {activeAudioSource === 'system'
+                {t(activeAudioSource === 'system'
                   ? 'System audio captures playback from your computer for lectures and videos.'
-                  : 'Microphone captures the room or your voice through the selected input device.'}
+                  : 'Microphone captures the room or your voice through the selected input device.')}
               </div>
               {audioError ? <div style={styles.audioError}>{audioError}</div> : null}
 
               <div style={styles.settingRowHorizontal}>
                 <div style={styles.cardHeader}>
-                  <span id="overlay-lecture-context-label" style={styles.cardLabel}>Lecture Context</span>
-                  <span id="overlay-lecture-context-hint" style={styles.cardHint}>Use recent transcript text to help answer questions.</span>
+                  <span id="overlay-lecture-context-label" style={styles.cardLabel}>{t('Lecture Context')}</span>
+                  <span id="overlay-lecture-context-hint" style={styles.cardHint}>{t('Use recent transcript text to help answer questions.')}</span>
                 </div>
                 <div
                   role="group"
@@ -291,7 +293,7 @@ const SettingsModal: React.FC<SettingsProps> = ({
                         ...(lectureContextEnabled === enabled ? styles.segmentedBtnActive : {}),
                       }}
                     >
-                      {enabled ? 'On' : 'Off'}
+                      {t(enabled ? 'On' : 'Off')}
                     </button>
                   ))}
                 </div>
@@ -300,21 +302,21 @@ const SettingsModal: React.FC<SettingsProps> = ({
               <div style={styles.divider} />
 
               {/* Display */}
-              <div style={styles.sectionHeader}>Display</div>
+              <div style={styles.sectionHeader}>{t('Display')}</div>
 
               <div style={{ ...styles.settingRowHorizontal, borderBottom: 'none' }}>
                 <div style={styles.cardHeader}>
-                  <span style={styles.cardLabel}>Active Display</span>
-                  <span style={styles.cardHint}>Monitor for the overlay.</span>
+                  <span style={styles.cardLabel}>{t('Active Display')}</span>
+                  <span style={styles.cardHint}>{t('Monitor for the overlay.')}</span>
                 </div>
                 <OverlaySelect
                   width={130}
-                  aria-label="Active display"
+                  aria-label={t('Active display')}
                   value={String(selectedScreen)}
                   onChange={(v) => onScreenChange?.(parseInt(v, 10))}
                   options={Array.from({ length: availableScreens }, (_, i) => ({
                     value: String(i),
-                    label: `Screen ${i + 1}`,
+                    label: t('Screen {number}', { number: i + 1 }),
                   }))}
                 />
               </div>

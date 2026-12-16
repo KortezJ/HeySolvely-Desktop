@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { Session } from '@supabase/supabase-js';
 import { normalizeTranscriptionLanguage } from '../shared/transcriptionLanguages.js';
+import { useAppLanguage } from '../shared/AppLanguageProvider.jsx';
 import GlassCard, { glassSurface } from './components/GlassCard';
 import {
   XIcon,
@@ -652,7 +653,8 @@ function TranscriptionPlayback({ listening, paused, onTogglePause, onStop }: {
   onTogglePause: () => void;
   onStop: () => void;
 }) {
-  const label = listening ? 'Pause transcription' : paused ? 'Resume transcription' : 'Start transcription';
+  const { t } = useAppLanguage();
+  const label = t(listening ? 'Pause transcription' : paused ? 'Resume transcription' : 'Start transcription');
   const PlaybackIcon = listening ? PauseIcon : PlayIcon;
 
   return (
@@ -665,12 +667,12 @@ function TranscriptionPlayback({ listening, paused, onTogglePause, onStop }: {
       )}
       data-listening={listening}
       role="group"
-      aria-label="Transcription controls"
+      aria-label={t('Transcription controls')}
     >
       <button type="button" onClick={onTogglePause} aria-label={label}>
         <PlaybackIcon size={13} />
       </button>
-      <button type="button" onClick={onStop} disabled={!listening && !paused} aria-label="Stop transcription">
+      <button type="button" onClick={onStop} disabled={!listening && !paused} aria-label={t('Stop transcription')}>
         <StopIcon size={13} />
       </button>
     </div>
@@ -718,6 +720,8 @@ const DotsMenuToggle: React.FC<{
 );
 
 const Overlay: React.FC = () => {
+  const { t } = useAppLanguage();
+  const windowDragPointer = useRef<number | null>(null);
   const [activeTab, setActiveTab] = useState<'chat' | 'transcript'>('chat');
   const [messages, setMessages] = useState<{
     sender: 'user' | 'ai' | 'system';
@@ -1794,14 +1798,16 @@ const Overlay: React.FC = () => {
     }
 
     try {
-      (window as any).electron?.ipcRenderer?.send('assistant:session-stop');
-      (window as any).electron?.ipcRenderer?.send('close-overlay');
+      const ipc = (window as any).electron?.ipcRenderer;
+      if (ipc) {
+        ipc.send('assistant:session-stop');
+        ipc.send('close-overlay');
+      } else {
+        window.close();
+      }
     } catch (err) {
       console.error('Failed to send close-overlay:', err);
     }
-    try {
-      window.close();
-    } catch { }
   };
 
   useEffect(() => () => clearTimeout(copiedTranscriptTimeout.current), []);
@@ -2218,7 +2224,7 @@ const Overlay: React.FC = () => {
 
       if (eventMatchesAccelerator(e, binds.toggleOverlay)) {
         e.preventDefault();
-        (window as any).electron?.ipcRenderer?.send('close-overlay');
+        (window as any).electron?.ipcRenderer?.send('hide-overlay');
         return;
       }
 
@@ -2427,6 +2433,29 @@ const Overlay: React.FC = () => {
 
 
   const transcriptHeader = activeTab === 'transcript' && isCardVisible;
+  const overlayBridge = (window as any).electron;
+  const usesCustomWindowDrag = overlayBridge?.platform === 'win32';
+
+  const startWindowDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!usesCustomWindowDrag || showSettings || event.button !== 0 || !event.isPrimary) return;
+    if (event.target instanceof Element && event.target.closest('button, input, select, textarea, a, [role="button"]')) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    windowDragPointer.current = event.pointerId;
+    overlayBridge.ipcRenderer.send('overlay:drag-window', 'start');
+  };
+
+  const moveWindowDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (windowDragPointer.current === event.pointerId) {
+      overlayBridge.ipcRenderer.send('overlay:drag-window', 'move');
+    }
+  };
+
+  const finishWindowDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (windowDragPointer.current !== event.pointerId) return;
+    windowDragPointer.current = null;
+    overlayBridge.ipcRenderer.send('overlay:drag-window', 'end');
+  };
   const transcriptionPlayback = (
     <TranscriptionPlayback
       listening={isListening}
@@ -2487,23 +2516,30 @@ const Overlay: React.FC = () => {
           />
         )}
         {/* --- HEADER --- */}
-        <div className={transcriptHeader ? 'overlay-transcript-header' : undefined} style={{
-          ...styles.tabContainer,
-          height: '44px',
-          boxSizing: 'border-box',
-          padding: isCardVisible ? '8px var(--overlay-header-inset, 12px)' : '6px 12px',
-          gap: 'var(--overlay-header-gap, 6px)',
-          transition: 'padding 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-          ...({ WebkitAppRegion: showSettings ? 'no-drag' : 'drag' } as any),
-          pointerEvents: showSettings ? 'none' : 'auto',
-        }}>
+        <div
+          className={transcriptHeader ? 'overlay-transcript-header' : undefined}
+          onPointerDown={startWindowDrag}
+          onPointerMove={moveWindowDrag}
+          onLostPointerCapture={finishWindowDrag}
+          style={{
+            ...styles.tabContainer,
+            height: '44px',
+            boxSizing: 'border-box',
+            padding: isCardVisible ? '8px var(--overlay-header-inset, 12px)' : '6px 12px',
+            gap: 'var(--overlay-header-gap, 6px)',
+            transition: 'padding 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+            ...({ WebkitAppRegion: showSettings || usesCustomWindowDrag ? 'no-drag' : 'drag' } as any),
+            touchAction: usesCustomWindowDrag ? 'none' : undefined,
+            pointerEvents: showSettings ? 'none' : 'auto',
+          }}
+        >
           <button
             onClick={() => {
               if (!isCardVisible) setIsCardVisible(true);
               setShowSettings(!showSettings);
             }}
             style={{ ...styles.homeBtn, ...({ WebkitAppRegion: 'no-drag' } as any) }}
-            aria-label="Overlay Settings"
+            aria-label={t('Overlay Settings')}
             tabIndex={showSettings ? -1 : 0}
             onMouseEnter={(e) => {
               e.currentTarget.style.color = '#fff';
@@ -2547,7 +2583,7 @@ const Overlay: React.FC = () => {
                 setTimeout(() => focusChatInput(), 0);
               }}
             >
-              Chat
+              {t('Chat')}
             </button>
             <button
               type="button"
@@ -2555,7 +2591,7 @@ const Overlay: React.FC = () => {
               aria-pressed={activeTab === 'transcript'}
               onClick={() => setActiveTab('transcript')}
             >
-              Transcript
+              {t('Transcript')}
             </button>
             {transcriptHeader && (
               <>
@@ -2566,18 +2602,18 @@ const Overlay: React.FC = () => {
                   data-copied={copiedTranscript}
                   onClick={handleCopyTranscript}
                   disabled={!hasTranscriptText}
-                  aria-label="Copy all transcript text"
+                  aria-label={t('Copy all transcript text')}
                 >
                   <span className="overlay-transcript-copy-state" aria-hidden="true">
                     <CopyIcon size={14} />
-                    <span className="overlay-transcript-copy-label">Copy all</span>
+                    <span className="overlay-transcript-copy-label">{t('Copy all')}</span>
                   </span>
                   <span className="overlay-transcript-copy-state overlay-transcript-copy-confirmation" aria-hidden="true">
                     <CheckCircleIcon size={14} />
-                    <span className="overlay-transcript-copy-label">Copied!</span>
+                    <span className="overlay-transcript-copy-label">{t('Copied!')}</span>
                   </span>
                 </button>
-                <span className="overlay-transcript-accessible-text" role="status">{copiedTranscript ? 'Transcript copied' : ''}</span>
+                <span className="overlay-transcript-accessible-text" role="status">{copiedTranscript ? t('Transcript copied') : ''}</span>
               </>
             )}
           </div>
@@ -2589,7 +2625,7 @@ const Overlay: React.FC = () => {
             <button
               onClick={() => setIsCardVisible(!isCardVisible)}
               style={{ ...styles.controlBtn, color: '#aaa', ...({ WebkitAppRegion: 'no-drag' } as any) }}
-              aria-label={isCardVisible ? 'Collapse overlay' : 'Expand overlay'}
+              aria-label={t(isCardVisible ? 'Collapse overlay' : 'Expand overlay')}
               tabIndex={showSettings ? -1 : 0}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#fff';
@@ -2612,7 +2648,7 @@ const Overlay: React.FC = () => {
             <button
               onClick={handleClose}
               style={{ ...styles.controlBtn, color: '#aaa', ...({ WebkitAppRegion: 'no-drag' } as any) }}
-              aria-label="Close overlay"
+              aria-label={t('Close overlay')}
               tabIndex={showSettings ? -1 : 0}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#ff5252';
@@ -2706,7 +2742,7 @@ const Overlay: React.FC = () => {
                               lineHeight: 1.4,
                             }}
                           >
-                            Viewed Screen
+                            {t('Viewed Screen')}
                           </span>
                           <div
                             aria-hidden
@@ -2817,7 +2853,7 @@ const Overlay: React.FC = () => {
                           onMouseLeave={(e) => {
                             if (copiedIndex !== i) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.4)';
                           }}
-                          aria-label="Copy message"
+                          aria-label={t('Copy message')}
                         >
                           {copiedIndex === i ? (
                             <span style={{ display: 'flex', animation: 'bounce 0.3s ease-out' }}>
@@ -2888,7 +2924,7 @@ const Overlay: React.FC = () => {
                   className="overlay-action-button overlay-chat-jump-button"
                   style={overlaySurface}
                   disabled={!showJumpToLatest}
-                  aria-label="Jump to latest messages"
+                  aria-label={t('Jump to latest messages')}
                   aria-controls="chat-scroll-area"
                   onClick={(event) => {
                     const el = chatScrollRef.current;
@@ -2909,7 +2945,7 @@ const Overlay: React.FC = () => {
               {/* --- UPGRADE TO PRO PAYWALL OVERLAY --- */}
               {showPaywall && (
                 <div style={styles.paywallOverlay}>
-                  <h2 style={styles.paywallTitle}>Upgrade to Pro</h2>
+                  <h2 style={styles.paywallTitle}>{t('Upgrade to Pro')}</h2>
                   <p style={styles.paywallText}>
                     Your free assistant limit has been reached. Upgrade to Pro for higher usage limits.
                   </p>
@@ -2935,7 +2971,7 @@ const Overlay: React.FC = () => {
                       e.currentTarget.style.transform = 'scale(1.05)';
                     }}
                   >
-                    <span>Get Pro</span>
+                    <span>{t('Get Pro')}</span>
                     <ArrowRightIcon size={16} color="#ffffff" />
                   </button>
                 </div>
@@ -3003,12 +3039,12 @@ const Overlay: React.FC = () => {
                         pointerEvents: 'none',
                         zIndex: 1,
                       }}>
-                        <span>Ask anything ·</span>
+                        <span>{t('Ask anything ·')}</span>
                         <span style={{ ...styles.keyIcon, width: 'auto', padding: '0 4px' }}>Ctrl</span>
                         <span style={styles.keyIcon}>
                           <ArrowLeftIcon size={10} color="rgba(255, 255, 255, 0.6)" />
                         </span>
-                        <span>Assist</span>
+                        <span>{t('Assist')}</span>
                       </div>
                     )}
 
@@ -3072,7 +3108,7 @@ const Overlay: React.FC = () => {
                       <button
                         ref={dotsMenuButtonRef}
                         type="button"
-                        aria-label="More options"
+                        aria-label={t('More options')}
                         aria-expanded={showInputMenu}
                         onMouseDown={(e) => {
                           e.preventDefault();
@@ -3163,7 +3199,7 @@ const Overlay: React.FC = () => {
                       <button
                         type="button"
                         onClick={isThinking ? cancelActiveAi : handleSend}
-                        aria-label={isThinking ? 'Cancel AI response' : 'Send message'}
+                        aria-label={t(isThinking ? 'Cancel AI response' : 'Send message')}
                         style={{
                           ...styles.sendBtn,
                           ...chatSendButtonStyles,
@@ -3229,12 +3265,12 @@ const Overlay: React.FC = () => {
                       <MicIcon size={40} />
                     </div>
                     <div style={{ fontSize: '15px', fontWeight: 500, color: 'rgba(255, 255, 255, 0.5)' }}>
-                      {lectureAudioSource === 'system' ? 'System audio is ready' : 'Microphone is ready'}
+                      {t(lectureAudioSource === 'system' ? 'System audio is ready' : 'Microphone is ready')}
                     </div>
                     <div style={{ fontSize: '12px', opacity: 0.4, maxWidth: '280px' }}>
-                      {lectureAudioSource === 'system'
+                      {t(lectureAudioSource === 'system'
                         ? 'System audio is set in Settings — press Start to transcribe lectures and playback'
-                        : 'Press Start to begin transcribing. Change microphone in Settings if needed.'}
+                        : 'Press Start to begin transcribing. Change microphone in Settings if needed.')}
                     </div>
                     {transcriptionError ? (
                       <div style={{
@@ -3301,7 +3337,7 @@ const Overlay: React.FC = () => {
                             onMouseLeave={(e) => {
                               if (copiedTranscriptIndex !== i) e.currentTarget.style.color = 'rgba(255, 255, 255, 0.4)';
                             }}
-                            aria-label="Copy segment"
+                            aria-label={t('Copy segment')}
                           >
                             {copiedTranscriptIndex === i ? (
                               <span style={{ display: 'flex', animation: 'bounce 0.3s ease-out' }}>
@@ -3334,7 +3370,7 @@ const Overlay: React.FC = () => {
                         }}>
                           <div dir="auto" className="cluely-user-message transcript-message" style={{ ...styles.bubble, ...styles.transcriptBubble }}>
                             {isTranscriptionPaused
-                              ? <span className="overlay-transcript-listening">Transcription paused</span>
+                              ? <span className="overlay-transcript-listening">{t('Transcription paused')}</span>
                               : <LiveTranscriptText text={interimTranscript} />}
                           </div>
                         </div>
@@ -3348,7 +3384,7 @@ const Overlay: React.FC = () => {
               {/* --- UPGRADE TO PRO PAYWALL OVERLAY --- */}
               {showPaywall && (
                 <div style={styles.paywallOverlay}>
-                  <h2 style={styles.paywallTitle}>Upgrade to Pro</h2>
+                  <h2 style={styles.paywallTitle}>{t('Upgrade to Pro')}</h2>
                   <p style={styles.paywallText}>
                     {paywallType === 'lecture'
                       ? "Live Lecture transcribing and real-time AI summaries require Pro. Unlock unlimited with Pro."
@@ -3376,7 +3412,7 @@ const Overlay: React.FC = () => {
                       e.currentTarget.style.transform = 'scale(1.05)';
                     }}
                   >
-                    <span>Get Pro</span>
+                    <span>{t('Get Pro')}</span>
                     <ArrowRightIcon size={16} color="#ffffff" />
                   </button>
                 </div>
@@ -3399,31 +3435,31 @@ const Overlay: React.FC = () => {
           }}
           onMouseDown={(e) => e.preventDefault()}
         >
-          <div style={styles.dotsMenuSectionLabel}>Keybinds</div>
+          <div style={styles.dotsMenuSectionLabel}>{t('Keybinds')}</div>
 
           <div style={styles.dotsMenuRow}>
             <MenuRowIcon Icon={ShowHideOverlayIcon} />
-            <span style={styles.dotsMenuRowLabel}>Show/hide Overlay</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Show/hide Overlay')}</span>
             <DotsMenuKbd>{renderPrettyKeybind(humanizeAcceleratorPretty(overlayKeybinds.toggleOverlay))}</DotsMenuKbd>
           </div>
           <div style={styles.dotsMenuRow}>
             <MenuRowIcon Icon={SendIcon} />
-            <span style={styles.dotsMenuRowLabel}>Ask HeySolvely</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Ask HeySolvely')}</span>
             <DotsMenuKbd>{renderPrettyKeybind(humanizeAcceleratorPretty(overlayKeybinds.askAi))}</DotsMenuKbd>
           </div>
           <div style={styles.dotsMenuRow}>
             <MenuRowIcon Icon={TrashIcon} />
-            <span style={styles.dotsMenuRowLabel}>Clear chat</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Clear chat')}</span>
             <DotsMenuKbd>{renderPrettyKeybind(humanizeAcceleratorPretty(overlayKeybinds.clearChat))}</DotsMenuKbd>
           </div>
           <div style={styles.dotsMenuRow}>
             <MenuRowIcon Icon={MoveOverlayIcon} />
-            <span style={styles.dotsMenuRowLabel}>Move Overlay</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Move Overlay')}</span>
             <DotsMenuKbd>{renderPrettyKeybind(formatMoveKeybinds(overlayKeybinds))}</DotsMenuKbd>
           </div>
           <div style={styles.dotsMenuRow}>
             <MenuRowIcon Icon={ScrollChatIcon} />
-            <span style={styles.dotsMenuRowLabel}>Scroll chat</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Scroll chat')}</span>
             <DotsMenuKbd>{renderPrettyKeybind(formatScrollKeybinds(overlayKeybinds))}</DotsMenuKbd>
           </div>
 
@@ -3432,7 +3468,7 @@ const Overlay: React.FC = () => {
           <div style={styles.dotsMenuToggleRow}>
             <MenuRowIcon Icon={CircleQuestionIcon} />
             <div style={styles.dotsMenuRowLabelGroup}>
-              <span style={styles.dotsMenuRowLabel}>Reasoning</span>
+              <span style={styles.dotsMenuRowLabel}>{t('Reasoning')}</span>
               <span style={styles.dotsMenuRowHint}>
                 {isReasoningMode ? 'Balanced thinking · medium' : 'Off · minimal thinking'}
               </span>
@@ -3446,7 +3482,7 @@ const Overlay: React.FC = () => {
 
           <div style={styles.dotsMenuToggleRow}>
             <MenuRowIcon Icon={!isDetectable ? EyeClosedIcon : EyeFilledIcon} />
-            <span style={styles.dotsMenuRowLabel}>Undetectability</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Undetectability')}</span>
             <DotsMenuToggle
               checked={!isDetectable}
               ariaLabel="Undetectability"
@@ -3455,7 +3491,7 @@ const Overlay: React.FC = () => {
           </div>
           <div style={styles.dotsMenuToggleRow}>
             <MenuRowIcon Icon={SignatureIcon} />
-            <span style={styles.dotsMenuRowLabel}>Answer only mode</span>
+            <span style={styles.dotsMenuRowLabel}>{t('Answer only mode')}</span>
             <DotsMenuToggle
               checked={isAnswerOnlyMode}
               ariaLabel="Answer only mode"
@@ -3465,7 +3501,7 @@ const Overlay: React.FC = () => {
           <div style={styles.dotsMenuToggleRow}>
             <MenuRowIcon Icon={BoltFilled} />
             <div style={styles.dotsMenuRowLabelGroup}>
-              <span style={styles.dotsMenuRowLabel}>Auto answer scan</span>
+              <span style={styles.dotsMenuRowLabel}>{t('Auto answer scan')}</span>
               <span style={styles.dotsMenuRowHint}>
                 {isAutoScanEnabled
                   ? (isAutoScanningNow ? 'Scanning screen now…' : `Next scan in ${autoScanCountdown}s · every ${autoScanIntervalSec}s`)

@@ -192,6 +192,51 @@
   backdrop-filter: blur(5px);
 }
 
+.session-delete-dialog {
+  width: min(380px, calc((100vw - var(--visible-sidebar-width) - 2 * var(--dashboard-frame-inset)) * 0.42));
+  min-width: min(250px, calc(100vw - 32px));
+  padding: 14px;
+}
+
+.session-delete-dialog h2 {
+  margin: 0;
+  font-size: var(--dashboard-body-size);
+  font-weight: 600;
+}
+
+.session-delete-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.session-delete-actions button {
+  box-sizing: border-box;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 7px;
+}
+
+.session-delete-actions button:not(.btn-primary) {
+  border: 1px solid var(--settings-border);
+  background: var(--settings-control-bg);
+  color: var(--text);
+  font: 500 var(--dashboard-label-size) var(--font-body);
+  cursor: pointer;
+}
+
+.session-delete-actions .btn-primary {
+  --primary-button-color: #a91919;
+  --primary-button-mid: #bf2424;
+  --primary-button-bottom: #d43a3a;
+  --primary-button-glow-rgb: 248 113 113;
+  width: auto;
+  min-height: 0;
+  font-size: var(--dashboard-label-size);
+}
+
 .dashboard-search-field {
   display: flex;
   flex: none;
@@ -289,6 +334,7 @@
 }
 
 .dashboard-sidebar-avatar {
+  position: relative;
   display: grid;
   place-items: center;
   width: 32px;
@@ -312,6 +358,21 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.dashboard-sidebar-expand-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--middle-canvas-bg);
+  color: #f7f7f7;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dashboard-sidebar-avatar:is(:hover, :focus-visible) .dashboard-sidebar-expand-hint {
+  opacity: 1;
 }
 
 .dashboard-sidebar-profile-name {
@@ -445,13 +506,47 @@
   overflow: hidden;
 }
 
+@property --dashboard-scroll-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --dashboard-scroll-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+:is(.canvas-body, .settings-content, .meeting-detail-scroll) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--dashboard-scroll-fade-top),
+    #000 calc(100% - var(--dashboard-scroll-fade-bottom)),
+    transparent
+  );
+  animation: dashboard-reveal-top auto linear both, dashboard-reveal-bottom auto linear both;
+  animation-timeline: scroll(self block), scroll(self block);
+  animation-range: 0px 18px, calc(100% - 28px) 100%;
+}
+
+@keyframes dashboard-reveal-top {
+  from { --dashboard-scroll-fade-top: 0px; }
+  to { --dashboard-scroll-fade-top: 18px; }
+}
+
+@keyframes dashboard-reveal-bottom {
+  from { --dashboard-scroll-fade-bottom: 28px; }
+  to { --dashboard-scroll-fade-bottom: 0px; }
+}
+
 .meeting-detail-scroll {
   grid-area: content;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable both-edges;
   scroll-padding-bottom: var(--meeting-composer-space);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
 }
 
 .meeting-detail-scroll:focus-visible {
@@ -941,14 +1036,14 @@
   font-size: var(--dashboard-control-size);
 }
 
-.canvas-start-group .btn-primary:not(.is-in-progress) {
+:is(.canvas-start-group, .session-delete-actions) .btn-primary:not(.is-in-progress) {
   box-shadow:
     inset 0 1px 1px rgb(255 255 255 / 0.17),
     inset 0 4px 9px rgb(255 255 255 / 0.07),
     0 1px 3px rgb(0 0 0 / 0.16);
 }
 
-.canvas-start-group .btn-primary:not(.is-in-progress):enabled:hover {
+:is(.canvas-start-group, .session-delete-actions) .btn-primary:not(.is-in-progress):enabled:hover {
   box-shadow:
     inset 0 1px 1px rgb(255 255 255 / 0.22),
     inset 0 4px 9px rgb(255 255 255 / 0.09),
@@ -976,7 +1071,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding: 16px var(--canvas-content-inset) var(--canvas-content-top);
+  padding: 22px var(--canvas-content-inset) var(--canvas-content-top);
   overflow: hidden auto;
   box-sizing: border-box;
 }
@@ -985,7 +1080,7 @@
 .session-groups {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 28px;
   max-width: min(100%, 720px);
 }
 
@@ -996,7 +1091,7 @@
 }
 
 .session-group-date {
-  margin: 0 0 4px;
+  margin: 0 0 10px;
   font-family: var(--font-body);
   font-size: var(--dashboard-label-size);
   font-weight: 500;
@@ -1007,7 +1102,7 @@
 .session-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   width: 100%;
 }
 
@@ -1016,7 +1111,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 3px 12px;
+  padding: 8px 12px;
   margin: 0 -12px;
   border-radius: 8px;
   cursor: pointer;
@@ -1026,6 +1121,55 @@
 
 .session-row:hover {
   background: rgba(255, 255, 255, 0.04);
+}
+
+.session-row:is(.is-delete-countdown, .is-delete-ready) {
+  position: relative;
+  isolation: isolate;
+}
+
+.session-row:is(.is-delete-countdown, .is-delete-ready)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgb(185 28 28 / 0.55);
+  pointer-events: none;
+  transform-origin: left;
+}
+
+.session-row.is-delete-countdown::before {
+  animation: session-delete-fill 8s linear both;
+}
+
+@keyframes session-delete-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-row.is-delete-countdown::before {
+    animation: none;
+    transform: scaleX(0);
+  }
+}
+
+.session-row:is(.is-delete-countdown, .is-delete-ready) .session-time {
+  opacity: 0;
+}
+
+.session-row:is(.is-delete-countdown, .is-delete-ready) .session-action-btn {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.session-action-btn[aria-disabled="true"] {
+  cursor: wait;
+  font: 500 11px var(--font-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .session-row:focus-visible {
@@ -1140,6 +1284,11 @@
   background: transparent;
   color: #ef4444;
   transform: scale(1.08);
+}
+
+.session-action-btn:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -2px;
 }
 
 .session-empty-state {

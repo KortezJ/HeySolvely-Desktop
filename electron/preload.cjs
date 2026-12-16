@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('app', {
     getSession: () => ipcRenderer.invoke('auth:get-session'),
     syncSession: (session) => ipcRenderer.invoke('auth:sync-session', session),
     clearSession: () => ipcRenderer.invoke('auth:clear-session'),
+    clearDeletedAccount: (userId) => ipcRenderer.invoke('auth:clear-deleted-account', userId),
     onDeepLink: (callback) => {
       const handler = (_event, handoff) => callback(handoff);
       ipcRenderer.on('auth:deep-link', handler);
@@ -118,6 +119,13 @@ contextBridge.exposeInMainWorld('app', {
   },
 
   settings: {
+    getAppLanguage: () => ipcRenderer.invoke('settings:get-app-language'),
+    setAppLanguage: (preference) => ipcRenderer.invoke('settings:set-app-language', preference),
+    onAppLanguageChanged: (callback) => {
+      const handler = (_event, language) => callback(language);
+      ipcRenderer.on('settings:app-language-changed', handler);
+      return () => ipcRenderer.off('settings:app-language-changed', handler);
+    },
     checkForUpdates: () => ipcRenderer.invoke('settings:check-for-updates'),
     openRelease: () => ipcRenderer.invoke('settings:open-release'),
     getResponsePreferences: () => ipcRenderer.invoke('settings:get-response-preferences'),
@@ -170,6 +178,7 @@ contextBridge.exposeInMainWorld('app', {
     get: () => ipcRenderer.invoke('keybinds:get'),
     set: (keybindMap) => ipcRenderer.invoke('keybinds:set', keybindMap),
     reset: () => ipcRenderer.invoke('keybinds:reset'),
+    setRecording: (recording) => ipcRenderer.send('keybinds:recording', recording),
     onUpdated: (callback) => {
       const handler = (_event, keybindMap) => callback(keybindMap);
       ipcRenderer.on('keybinds:updated', handler);

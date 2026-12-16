@@ -2,6 +2,7 @@ import '@fontsource/open-runde/600.css';
 import { useEffect, useState } from 'react';
 import './Auth.css';
 import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
+import { useAppLanguage } from '../../shared/AppLanguageProvider.jsx';
 import { isResponseLanguage, RESPONSE_LANGUAGE_OPTIONS } from '../../shared/responseLanguages.js';
 import berkeleyLogo from '../assets/school-berkeley.png';
 import harvardLogo from '../assets/school-harvard.png';
@@ -68,7 +69,9 @@ export default function Auth({
   busy,
   checking = false,
   handoffState = 'idle',
+  accountDeleted = false,
 }) {
+  const { t } = useAppLanguage();
   const [language, setLanguage] = useState(initialLanguage);
   const [languageReady, setLanguageReady] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -105,7 +108,7 @@ export default function Auth({
     }
   }
 
-  const handoffMessage = checking
+  const handoffMessage = accountDeleted ? 'Your account was deleted.' : checking
     ? 'Checking your sign-in status…'
     : handoffState === 'error'
       ? 'Secure sign-in could not be completed. Please start sign-in again from this app.'
@@ -113,9 +116,9 @@ export default function Auth({
   const win = window.app?.win;
 
   return (
-    <main className="welcome-root" aria-labelledby="welcome-title" aria-label="Welcome screen">
+    <main className="welcome-root" aria-labelledby="welcome-title">
       <div className="welcome-window-bar">
-        <label className="welcome-language-icon" title="AI response language">
+        <label className="welcome-language-icon" title={t('AI response language')}>
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="3" x2="11" y1="5" y2="5" />
             <line x1="7" x2="7" y1="3" y2="5" />
@@ -125,22 +128,22 @@ export default function Auth({
             <polyline points="10.259 17 13.37 9 13.889 9 17 17" />
           </svg>
           <select
-            aria-label="AI response language"
+            aria-label={t('AI response language')}
             value={language}
             disabled={!languageReady || savingLanguage || busy}
             onChange={(event) => void saveLanguage(event.target.value)}
           >
-            {RESPONSE_LANGUAGE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            {RESPONSE_LANGUAGE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </label>
         {win && (
-          <div className="welcome-window-controls" role="group" aria-label="Window controls">
-            <button type="button" aria-label="Minimize" title="Minimize" onClick={() => win.minimize()}>
+          <div className="welcome-window-controls" role="group" aria-label={t('Window controls')}>
+            <button type="button" aria-label={t('Minimize')} title={t('Minimize')} onClick={() => win.minimize()}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M1 6h10" />
               </svg>
             </button>
-            <button type="button" aria-label="Close" title="Close" onClick={() => win.close()}>
+            <button type="button" aria-label={t('Close')} title={t('Close')} onClick={() => win.close()}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="m1.5 1.5 9 9m0-9-9 9" />
               </svg>
@@ -150,28 +153,28 @@ export default function Auth({
       </div>
       <section className="welcome-sign-in-panel">
         <div className="welcome-form">
-          <h1 id="welcome-title">Welcome to HeySolvely</h1>
-          <p className="welcome-intro">Sign in once to open your private AI study workspace.</p>
+          <h1 id="welcome-title">{t('Welcome to HeySolvely')}</h1>
+          <p className="welcome-intro">{t('Sign in once to open your private AI study workspace.')}</p>
           <button
             type="button"
             className="btn-primary btn-primary--sky"
             onClick={() => void saveLanguage(language, true)}
             disabled={checking || busy || !languageReady || savingLanguage}
-            aria-label={busy ? 'Opening browser' : 'Sign in with Google'}
+            aria-label={t(busy ? 'Opening browser' : 'Sign in with Google')}
           >
-            {busy ? 'Opening browser…' : 'Sign in'}
+            {t(busy ? 'Opening browser…' : 'Sign in')}
             <PrimaryButtonChevron />
           </button>
           <p className={`welcome-status welcome-status-${handoffState}`} role="status">
-            {languageError || handoffMessage}
+            {(languageError || handoffMessage) && t(languageError || handoffMessage)}
           </p>
         </div>
         <footer className="welcome-footer">
           <p className="welcome-consent">
-            By continuing, you agree to our <PolicyLink page="terms">Terms of Service</PolicyLink>
-            {' and '}<PolicyLink page="privacy">Privacy Policy</PolicyLink>.
+            {t('By continuing, you agree to our')}{' '}<PolicyLink page="terms">{t('Terms of Service')}</PolicyLink>
+            {' '}{t('and')}{' '}<PolicyLink page="privacy">{t('Privacy Policy')}</PolicyLink>.
           </p>
-          <div className="welcome-school-logos" role="region" aria-label="School logos" tabIndex={0}>
+          <div className="welcome-school-logos" role="region" aria-label={t('School logos')} tabIndex={0}>
             <div className="welcome-school-track" style={{ '--school-cycle-duration': `${schoolLogos.length * 9}s` }}>
               {[false, true].map((repeat) => (
                 <div
