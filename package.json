@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",
@@ -49,7 +49,7 @@
       "package.json"
     ],
     "win": {
-      "icon": "electron/assets/heysolvely-mark.png",
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "portable",
