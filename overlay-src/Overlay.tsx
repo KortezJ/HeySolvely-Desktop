@@ -88,6 +88,11 @@ const AUTO_SCAN_MAX_REQUESTS_PER_SESSION = 30;
 const AUTO_SCAN_MAX_IDLE_SCANS = 6;
 const BILLING_WEB_ORIGIN = String(import.meta.env.VITE_BILLING_WEB_URL || 'https://www.heysolvely.com').replace(/\/+$/, '');
 const AUTO_SCAN_PROMPT = `Auto-scan the selected screen for a new, clear question or useful piece of context. If there is nothing new to address, reply with exactly NO_NEW_QUESTION and nothing else. If there is a request, respond using the current response style and show only the useful answer or explanation. Do not mention this scan instruction.`;
+const SUPABASE_USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isPersistableUserId(value: unknown): value is string {
+  return typeof value === 'string' && SUPABASE_USER_ID_PATTERN.test(value);
+}
 
 function fingerprintScreenImage(imageBase64: string): string {
   const sampleStep = Math.max(1, Math.floor(imageBase64.length / 4_096));
@@ -1739,7 +1744,7 @@ const Overlay: React.FC = () => {
       if (hasTranscript || hasChat) {
         const currentUserId = userId || localStorage.getItem('user_id');
 
-        if (currentUserId && currentUserId !== 'demo-user-id') {
+        if (isPersistableUserId(currentUserId)) {
           const durationMs = Date.now() - sessionStartRef.current;
           const minutes = Math.floor(durationMs / 60000);
           const seconds = Math.floor((durationMs % 60000) / 1000);

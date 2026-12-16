@@ -12,6 +12,12 @@ export const SESSION_STATUS_VALUES = [
   'error',
 ];
 
+const SUPABASE_USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isPersistableUserId(value) {
+  return typeof value === 'string' && SUPABASE_USER_ID_PATTERN.test(value);
+}
+
 function durationLabel(durationMs) {
   const totalSeconds = Math.max(0, Math.floor((Number(durationMs) || 0) / 1000));
   const hours = Math.floor(totalSeconds / 3600);
@@ -100,7 +106,7 @@ function mapLegacyTranscript(row) {
 }
 
 export async function listAssistantSessions(userId) {
-  if (!supabase || !userId) return { data: [], error: null };
+  if (!supabase || !isPersistableUserId(userId)) return { data: [], error: null };
   const { data, error } = await supabase
     .from('assistant_sessions')
     .select('*')
@@ -120,7 +126,7 @@ export async function listAssistantSessions(userId) {
 }
 
 export async function getAssistantSession(sessionId, userId) {
-  if (!supabase || !sessionId || !userId) return { data: null, error: null };
+  if (!supabase || !sessionId || !isPersistableUserId(userId)) return { data: null, error: null };
   const { data: row, error } = await supabase
     .from('assistant_sessions')
     .select('*')
@@ -172,8 +178,8 @@ function snapshotRow(userId, snapshot, summary) {
 }
 
 export async function persistAssistantSnapshot(userId, snapshot, summary) {
-  if (!supabase || !userId || !snapshot?.clientSessionId) {
-    return { ok: false, error: new Error('No authenticated Supabase session is available.') };
+  if (!supabase || !isPersistableUserId(userId) || !snapshot?.clientSessionId) {
+    return { ok: true, error: null, data: null };
   }
 
   const { data: row, error } = await supabase
@@ -204,7 +210,7 @@ export async function persistAssistantSnapshot(userId, snapshot, summary) {
 }
 
 export async function deleteAssistantSession(sessionId, userId) {
-  if (!supabase || !sessionId || !userId) return { ok: false, error: new Error('Session is not available.') };
+  if (!supabase || !sessionId || !isPersistableUserId(userId)) return { ok: true, error: null };
   const { error } = await supabase
     .from('assistant_sessions')
     .delete()
@@ -214,7 +220,7 @@ export async function deleteAssistantSession(sessionId, userId) {
 }
 
 export async function updateAssistantSummary(sessionId, userId, summary) {
-  if (!supabase || !sessionId || !userId) return { ok: false, error: new Error('Session is not available.') };
+  if (!supabase || !sessionId || !isPersistableUserId(userId)) return { ok: true, error: null, data: null };
   const { data, error } = await supabase
     .from('assistant_sessions')
     .update({ summary: String(summary || '').slice(0, 100_000), updated_at: new Date().toISOString() })
@@ -226,8 +232,8 @@ export async function updateAssistantSummary(sessionId, userId, summary) {
 }
 
 export async function appendAssistantMessages(sessionId, userId, messages) {
-  if (!supabase || !sessionId || !userId || !Array.isArray(messages) || messages.length === 0) {
-    return { ok: false, error: new Error('No assistant messages to save.') };
+  if (!supabase || !sessionId || !isPersistableUserId(userId) || !Array.isArray(messages) || messages.length === 0) {
+    return { ok: true, error: null };
   }
   const { error } = await supabase
     .from('assistant_session_messages')
