@@ -3,6 +3,14 @@ import { spawn } from 'node:child_process';
 import electron from 'electron';
 import { RELAUNCH_EXIT_CODE } from '../electron/visibilityPolicy.js';
 
+// Local development is an explicit preview environment. It keeps the shell
+// and overlay usable without a Supabase login; production builds reject these
+// flags in check-production-config.mjs.
+process.env.VITE_ENABLE_AUTH_BYPASS = 'true';
+process.env.ELECTRON_AUTH_BYPASS = '1';
+process.env.ELECTRON_PREMIUM_UNLOCK = '1';
+process.env.ELECTRON_LOCAL_PREVIEW = '1';
+
 const server = await createServer({ configFile: 'vite.config.mjs' });
 await server.listen();
 

@@ -89,6 +89,18 @@ function loadLocalEnv() {
 
 loadLocalEnv();
 
+// Keep local design work separate from the installed/portable production app.
+// This gives the preview its own settings, auth storage, and single-instance
+// lock so both builds can be open at the same time.
+if (!app.isPackaged && process.env.ELECTRON_LOCAL_PREVIEW === '1') {
+  const previewUserData = path.join(
+    process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || path.dirname(__dirname), 'AppData', 'Local'),
+    'HeySolvely-Local-Preview',
+  );
+  app.setPath('userData', previewUserData);
+  console.log('[startup] Local preview profile:', previewUserData);
+}
+
 const DEFAULT_RESPONSE_MODE_ID = 'general';
 const MAX_RESPONSE_MODES = 20;
 const MAX_RESPONSE_MODE_NAME_CHARS = 48;
@@ -135,6 +147,9 @@ if (process.env.ELECTRON_DISABLE_GPU === '1') {
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (process.env.ELECTRON_LOCAL_PREVIEW === '1') {
+  console.log('[startup] Local preview instance lock:', hasSingleInstanceLock);
+}
 if (!hasSingleInstanceLock) app.quit();
 
 const DESKTOP_AUTH_PROTOCOLS = new Set(['heysolvely:', 'heysolvely-dev:']);
@@ -771,7 +786,7 @@ function clampOverlayBounds(win, x, y, width = win.getSize()[0], height = win.ge
 
 function showOverlayWindow() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return false;
-  if (!desktopAuthSession) {
+  if (!hasOverlayAccess()) {
     showMainWindow();
     return false;
   }
@@ -843,6 +858,10 @@ function normalizeDesktopAuthSession(rawSession) {
         }
       : undefined,
   };
+}
+
+function hasOverlayAccess() {
+  return Boolean(desktopAuthSession || AUTH_BYPASS_ENABLED);
 }
 
 function normalizeSupabaseConfig(rawConfig) {
@@ -1038,7 +1057,7 @@ function saveKeybindsToFile(binds) {
 }
 
 function toggleOverlayVisibility() {
-  if (!desktopAuthSession) {
+  if (!hasOverlayAccess()) {
     showMainWindow();
     return;
   }
@@ -1710,7 +1729,7 @@ function registerAuthIpc() {
 
 function registerOverlayIpc() {
   ipcMain.handle('overlay:open', (_e, opts) => {
-    if (!desktopAuthSession) {
+    if (!hasOverlayAccess()) {
       showMainWindow();
       return { ok: false, error: 'Sign in to open the overlay.' };
     }
@@ -2134,6 +2153,39 @@ function registerOverlayIpc() {
       request.imageBase64.length > MAX_ASSISTANT_IMAGE_CHARS
     )) {
       return { ok: false, error: 'The captured screen image is too large.', message: 'The captured screen image is too large.', requestId };
+    }
+
+    // Local preview mode intentionally never calls Supabase or an AI provider.
+    // It exists only for visual and interaction work and is unavailable in a
+    // packaged build because AUTH_BYPASS_ENABLED is false when app.isPackaged.
+    if (AUTH_BYPASS_ENABLED) {
+      ensureAssistantSession({
+        clientSessionId: typeof request.clientSessionId === 'string' ? request.clientSessionId : null,
+        sessionId: typeof request.sessionId === 'string' ? request.sessionId : null,
+      });
+      assistantSessionManager.recordUsage('aiRequests');
+      if (assistantSnapshot().status === 'active') transitionAssistant('thinking');
+      assistantSessionManager.addMessage('user', text, { source, requestId, localPreview: true });
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const previewAnswer = [
+        'Local preview mode is active.',
+        'This response is simulated so you can work on the overlay without signing in or using API credits.',
+        `Received: “${text.slice(0, 240)}${text.length > 240 ? '…' : ''}”`,
+      ].join('\n\n');
+      assistantSessionManager.addMessage('assistant', previewAnswer, {
+        source,
+        requestId,
+        localPreview: true,
+      });
+      if (assistantSnapshot().status === 'thinking') transitionAssistant('responding');
+      if (assistantSnapshot().status === 'responding') transitionAssistant('active');
+      emitAssistantEvent(SESSION_EVENTS.AI_COMPLETED, { requestId, ok: true, localPreview: true });
+      return {
+        ok: true,
+        answer: previewAnswer,
+        requestId,
+        usage: { freeUsesRemaining: null, successfulScan: true, usefulAnswer: true },
+      };
     }
 
     const accessToken = desktopAuthSession?.access_token;

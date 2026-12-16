@@ -6,6 +6,7 @@ import { supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js
 export default function App() {
   const authBypassEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_AUTH_BYPASS === 'true';
   const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState(null);
   const [authHandoff, setAuthHandoff] = useState('idle');
@@ -13,6 +14,11 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
+
+    if (authBypassEnabled) {
+      setAuthReady(true);
+      return () => { mounted = false; };
+    }
 
     if (!supabase) {
       setAuthReady(true);
@@ -121,6 +127,7 @@ export default function App() {
   const handleStart = async () => {
     if (starting) return;
     setStarting(true);
+    setStartError('');
     try {
       // Use the persisted setting from the main process instead of forcing
       // the overlay back into stealth mode every time it opens.
@@ -129,7 +136,10 @@ export default function App() {
         throw new Error(result?.error || 'The overlay could not be opened.');
       }
     } catch (error) {
-      console.error('[overlay] Could not start:', error?.message || error);
+      const message = error?.message || 'The overlay could not be opened.';
+      console.error('[overlay] Could not start:', message);
+      setStartError(message);
+      throw error;
     } finally {
       setStarting(false);
     }
@@ -177,12 +187,54 @@ export default function App() {
   }
 
   return (
-    <Dashboard
-      onStart={handleStart}
-      starting={starting}
-      onSignOut={handleSignOut}
-      userSession={bypassSession}
-    />
+    <div style={{ position: 'relative', height: '100%' }}>
+      <Dashboard
+        onStart={handleStart}
+        starting={starting}
+        onSignOut={handleSignOut}
+        userSession={bypassSession}
+      />
+      {startError && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: 24,
+            zIndex: 100,
+            transform: 'translateX(-50%)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            maxWidth: 'min(520px, calc(100vw - 32px))',
+            padding: '12px 14px',
+            border: '1px solid rgba(248, 113, 113, 0.45)',
+            borderRadius: 12,
+            background: 'rgba(40, 17, 22, 0.96)',
+            color: '#fecaca',
+            boxShadow: '0 14px 34px rgba(0, 0, 0, 0.35)',
+            fontSize: 13,
+          }}
+        >
+          <span>{startError}</span>
+          <button
+            type="button"
+            onClick={() => setStartError('')}
+            style={{
+              border: 0,
+              background: 'transparent',
+              color: '#fecaca',
+              cursor: 'pointer',
+              fontSize: 18,
+              lineHeight: 1,
+            }}
+            aria-label="Dismiss overlay error"
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
