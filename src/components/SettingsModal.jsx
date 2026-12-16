@@ -15,6 +15,14 @@ function GearIcon() {
   );
 }
 
+function ToggleIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="m12.5 4h-5a6 6 0 0 0 0 12h5a6 6 0 0 0 0-12Zm-5 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z" />
+    </svg>
+  );
+}
+
 function CalendarIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -28,26 +36,19 @@ function CalendarIcon() {
 
 function KeyboardIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <line x1="6" y1="8" x2="6.01" y2="8" />
-      <line x1="10" y1="8" x2="10.01" y2="8" />
-      <line x1="14" y1="8" x2="14.01" y2="8" />
-      <line x1="18" y1="8" x2="18.01" y2="8" />
-      <line x1="6" y1="12" x2="6.01" y2="12" />
-      <line x1="10" y1="12" x2="10.01" y2="12" />
-      <line x1="14" y1="12" x2="14.01" y2="12" />
-      <line x1="18" y1="12" x2="18.01" y2="12" />
-      <line x1="8" y1="16" x2="16" y2="16" />
+    <svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" d="M2.75 4h12.5A2.75 2.75 0 0 1 18 6.75v4.5A2.75 2.75 0 0 1 15.25 14H2.75A2.75 2.75 0 0 1 0 11.25v-4.5A2.75 2.75 0 0 1 2.75 4ZM3.25 7a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5v-.5a.5.5 0 0 0-.5-.5h-.5Zm2.75 0a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 .5.5h.5A.5.5 0 0 0 7 8v-.5a.5.5 0 0 0-.5-.5H6Zm2.75 0a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5v-.5a.5.5 0 0 0-.5-.5h-.5Zm2.75 0a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5v-.5A.5.5 0 0 0 12 7h-.5Zm2.75 0a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5v-.5a.5.5 0 0 0-.5-.5h-.5Zm-11 2.5a.5.5 0 0 0-.5.5v.5a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5V10a.5.5 0 0 0-.5-.5h-.5Zm3 0a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5h-5.5Zm8 0a.5.5 0 0 0-.5.5v.5a.5.5 0 0 0 .5.5h.5a.5.5 0 0 0 .5-.5V10a.5.5 0 0 0-.5-.5h-.5Z" />
     </svg>
   );
 }
 
 export function UserIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="10" cy="5.5" r="2.5" />
+        <path d="m14.664 16.455c.947-.221 1.469-1.303.991-2.15C14.541 12.332 12.428 11 10 11s-4.541 1.332-5.655 3.305c-.478.847.044 1.929.991 2.15 3.11.727 6.219.727 9.328 0Z" />
+      </g>
     </svg>
   );
 }
@@ -71,22 +72,18 @@ function KeyIcon() {
 
 function LanguageIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 8 6 6" />
-      <path d="m4 14 6-6 2-3" />
-      <path d="M2 5h12" />
-      <path d="M7 2h1" />
-      <path d="m22 22-5-10-5 10" />
-      <path d="M14 18h6" />
+    <svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M16.452 15.487L13.452 7.487C13.342 7.194 13.062 7 12.75 7H12.25C11.938 7 11.658 7.194 11.548 7.487L8.548 15.487A.75.75 0 0 0 9.952 16.013L10.707 14H14.293L15.048 16.013A.75.75 0 0 0 16.452 15.487ZM11.269 12.5L12.5 9.219L13.73 12.5H11.269Z" />
+      <path fillRule="evenodd" d="M7 2.25A.75.75 0 0 0 5.5 2.25V3.5H2.25A.75.75 0 0 0 2.25 5H3.56347C3.74676 6.30331 4.29818 7.5017 5.1212 8.47336C4.99411 8.55599 4.86626 8.63202 4.73881 8.70206C4.08978 9.05875 3.44619 9.26069 2.96205 9.37283C2.72124 9.4286 2.52342 9.46135 2.3889 9.47991C2.32574 9.48863 2.26238 9.49654 2.19882 9.50172A.75.75 0 0 0 2.30014 10.9983C2.37934 10.9929 2.45639 10.9848 2.59397 10.9658C2.76726 10.9419 3.01006 10.9014 3.30051 10.8341C3.87886 10.7002 4.66028 10.4568 5.46125 10.0166C5.72031 9.87426 5.98087 9.71137 6.23679 9.52556C6.77217 9.92763 7.37103 10.2546 8.01963 10.489A.75.75 0 0 0 8.52959 9.07839C8.1144 8.9283 7.7253 8.72967 7.3682 8.48996C8.10599 7.63626 8.69415 6.5006 8.92126 5H10.25A.75.75 0 0 0 10.25 3.5H7V2.25ZM7.40008 5H5.08254C5.25119 5.9298 5.66095 6.78417 6.25228 7.48788C6.77675 6.8725 7.20118 6.06529 7.40008 5Z" />
     </svg>
   );
 }
 
 function BillingIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <line x1="2" y1="10" x2="22" y2="10" />
+    <svg width="17" height="17" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M17 5.75A2.75 2.75 0 0 0 14.25 3H3.75A2.75 2.75 0 0 0 1 5.75v.75h16z" />
+      <path d="M1,12.25c0,1.517,1.233,2.75,2.75,2.75H14.25c1.517,0,2.75-1.233,2.75-2.75v-4.25H1v4.25Zm11.75-1.75h1c.414,0,.75,.336,.75,.75s-.336,.75-.75,.75h-1c-.414,0-.75-.336-.75-.75s.336-.75,.75-.75Zm-8.5,0h3c.414,0,.75,.336,.75,.75s-.336,.75-.75,.75l-3,0c-.414,0-.75-.336-.75-.75s.336-.75,.75-.75Z" />
     </svg>
   );
 }
@@ -117,10 +114,8 @@ function HelpCenterIcon() {
 
 function ContactSupportIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="m10,2C5.589,2,2,5.589,2,10s3.589,8,8,8,8-3.589,8-8S14.411,2,10,2Zm0,13.5c-.69,0-1.25-.56-1.25-1.25s.56-1.25,1.25-1.25,1.25.56,1.25,1.25-.56,1.25-1.25,1.25Zm1.668-5.121c-.466.331-.622.467-.686.805-.09.481-.51.816-.982.816-.061,0-.123-.005-.185-.017-.543-.102-.9-.625-.799-1.167.218-1.16.985-1.706,1.492-2.066.513-.365.634-.468.634-.913,0-.776-.641-.837-.837-.837-.988,0-1.227.657-1.305.873-.188.52-.763.788-1.282.598-.519-.189-.787-.763-.598-1.282.499-1.371,1.689-2.189,3.185-2.189,1.375,0,2.837.994,2.837,2.837,0,1.494-.888,2.125-1.475,2.542Z" />
     </svg>
   );
 }
@@ -345,7 +340,7 @@ const BILLING_PLANS = [
   },
 ];
 
-const SETTINGS_TABS = [
+export const SETTINGS_TABS = [
   { id: 'profile', label: 'Account', Icon: UserIcon, description: 'View your signed-in account and plan.' },
   { id: 'general', label: 'General', Icon: GearIcon, description: 'Manage the desktop app, window visibility, audio, and overlay appearance.' },
   {
@@ -357,7 +352,7 @@ const SETTINGS_TABS = [
   {
     id: 'ai-responses',
     label: 'Modes',
-    Icon: MessageChatDotsIcon,
+    Icon: ToggleIcon,
     description: 'Set the context and defaults HeySolvely uses when answering.',
   },
   {
@@ -475,6 +470,7 @@ export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContac
             key={id}
             type="button"
             className="dashboard-sidebar-link"
+            title={label}
             aria-current={activeTab === id ? 'page' : undefined}
             onClick={() => onTabChange(id)}
           >
@@ -482,13 +478,13 @@ export function SettingsNavigation({ activeTab, onTabChange, onSignOut, onContac
             <span className="dashboard-sidebar-label">{label}</span>
           </button>
         ))}
-        <button type="button" className="dashboard-sidebar-link" aria-haspopup="dialog" onClick={onContactSupport}>
+        <button type="button" className="dashboard-sidebar-link" title="Contact Support" aria-haspopup="dialog" onClick={onContactSupport}>
           <ContactSupportIcon />
           <span className="dashboard-sidebar-label">Contact Support</span>
         </button>
       </div>
       <div className="dashboard-sidebar-footer">
-        <button type="button" className="dashboard-sidebar-link settings-sign-out-item" onClick={onSignOut}>
+        <button type="button" className="dashboard-sidebar-link settings-sign-out-item" title="Sign out" onClick={onSignOut}>
           <SignOutIcon />
           <span className="dashboard-sidebar-label">Sign out</span>
         </button>

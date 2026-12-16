@@ -113,9 +113,9 @@ export default function Auth({
   const win = window.app?.win;
 
   return (
-    <main className="onboarding-root" aria-labelledby="onboarding-title">
-      <div className="onboarding-window-bar">
-        <label className="onboarding-language-icon" title="AI response language">
+    <main className="welcome-root" aria-labelledby="welcome-title" aria-label="Welcome screen">
+      <div className="welcome-window-bar">
+        <label className="welcome-language-icon" title="AI response language">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="3" x2="11" y1="5" y2="5" />
             <line x1="7" x2="7" y1="3" y2="5" />
@@ -134,7 +134,7 @@ export default function Auth({
           </select>
         </label>
         {win && (
-          <div className="onboarding-window-controls" role="group" aria-label="Window controls">
+          <div className="welcome-window-controls" role="group" aria-label="Window controls">
             <button type="button" aria-label="Minimize" title="Minimize" onClick={() => win.minimize()}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M1 6h10" />
@@ -148,10 +148,10 @@ export default function Auth({
           </div>
         )}
       </div>
-      <section className="onboarding-sign-in-panel">
-        <div className="onboarding-form">
-          <h1 id="onboarding-title">Welcome to HeySolvely</h1>
-          <p className="onboarding-intro">Your private AI study assistant, always ready on your screen.</p>
+      <section className="welcome-sign-in-panel">
+        <div className="welcome-form">
+          <h1 id="welcome-title">Welcome to HeySolvely</h1>
+          <p className="welcome-intro">Sign in once to open your private AI study workspace.</p>
           <button
             type="button"
             className="btn-primary btn-primary--sky"
@@ -162,21 +162,21 @@ export default function Auth({
             {busy ? 'Opening browser…' : 'Sign in'}
             <PrimaryButtonChevron />
           </button>
-          <p className={`onboarding-status onboarding-status-${handoffState}`} role="status">
+          <p className={`welcome-status welcome-status-${handoffState}`} role="status">
             {languageError || handoffMessage}
           </p>
         </div>
-        <footer className="onboarding-footer">
-          <p className="onboarding-consent">
-            By signing up, you agree to our <PolicyLink page="terms">Terms of Service</PolicyLink>
+        <footer className="welcome-footer">
+          <p className="welcome-consent">
+            By continuing, you agree to our <PolicyLink page="terms">Terms of Service</PolicyLink>
             {' and '}<PolicyLink page="privacy">Privacy Policy</PolicyLink>.
           </p>
-          <div className="onboarding-school-logos" role="region" aria-label="School logos" tabIndex={0}>
-            <div className="onboarding-school-track" style={{ '--school-cycle-duration': `${schoolLogos.length * 9}s` }}>
+          <div className="welcome-school-logos" role="region" aria-label="School logos" tabIndex={0}>
+            <div className="welcome-school-track" style={{ '--school-cycle-duration': `${schoolLogos.length * 9}s` }}>
               {[false, true].map((repeat) => (
                 <div
                   key={String(repeat)}
-                  className={`onboarding-school-group${repeat ? ' onboarding-school-repeat' : ''}`}
+                  className={`welcome-school-group${repeat ? ' welcome-school-repeat' : ''}`}
                   aria-hidden={repeat || undefined}
                 >
                   {schoolLogos.map(({ name, src }) => (

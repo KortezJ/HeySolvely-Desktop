@@ -71,8 +71,7 @@ body {
   initial-value: 72%;
 }
 
-.btn-primary,
-.onboarding-preview {
+.btn-primary {
   box-sizing: border-box;
   width: min(100%, 260px);
   min-height: 42px;

@@ -1,0 +1,5 @@
+:root {
+  --welcome-background: #fff;
+  --welcome-footer-color: #dde2ee;
+  --welcome-footer-fade: linear-gradient(180deg, transparent, var(--welcome-footer-color));
+}

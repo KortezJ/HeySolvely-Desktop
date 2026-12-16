@@ -37,6 +37,7 @@ import {
   downloadUpdate,
   installUpdate,
 } from './updateManager.js';
+import { shouldUseWindowsGpuSandboxFallback } from './windowsStartup.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -109,6 +110,20 @@ let transcriptionLanguage = isTranscriptionLanguage(initialSettings.transcriptio
   : null;
 if (!hardwareAcceleration) {
   app.disableHardwareAcceleration();
+}
+
+// Windows 25H2/26H2 builds have a Chromium GPU-sandbox startup regression on
+// some machines. Keep the renderer sandbox enabled and relax only the GPU
+// process sandbox for those builds. ELECTRON_DISABLE_GPU_SANDBOX=0 can be used
+// to opt out when testing a machine that does not need the compatibility path.
+const useWindowsGpuSandboxFallback = shouldUseWindowsGpuSandboxFallback({
+  platform: process.platform,
+  systemVersion: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : '',
+  envValue: process.env.ELECTRON_DISABLE_GPU_SANDBOX,
+});
+if (useWindowsGpuSandboxFallback) {
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+  console.warn('[startup] Enabled the Windows GPU-sandbox compatibility fallback.');
 }
 
 // These switches are useful as a manual fallback for GPU troubleshooting, but
@@ -756,6 +771,10 @@ function clampOverlayBounds(win, x, y, width = win.getSize()[0], height = win.ge
 
 function showOverlayWindow() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return false;
+  if (!desktopAuthSession) {
+    showMainWindow();
+    return false;
+  }
   applyContentProtection(overlayWindow, stealthModeEnabled);
   overlayWindow.show();
   overlayWindow.focus();
@@ -1019,6 +1038,10 @@ function saveKeybindsToFile(binds) {
 }
 
 function toggleOverlayVisibility() {
+  if (!desktopAuthSession) {
+    showMainWindow();
+    return;
+  }
   if (!overlayWindow || overlayWindow.isDestroyed()) {
     ensureAssistantSession();
     createOverlayWindow({ undetectable: stealthModeEnabled });
@@ -1687,6 +1710,10 @@ function registerAuthIpc() {
 
 function registerOverlayIpc() {
   ipcMain.handle('overlay:open', (_e, opts) => {
+    if (!desktopAuthSession) {
+      showMainWindow();
+      return { ok: false, error: 'Sign in to open the overlay.' };
+    }
     const undetectable = typeof opts?.undetectable === 'boolean' ? opts.undetectable : stealthModeEnabled;
     ensureAssistantSession({
       clientSessionId: typeof opts?.resumeSessionId === 'string' ? opts.resumeSessionId : null,

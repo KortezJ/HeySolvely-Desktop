@@ -34,7 +34,8 @@ export default function App() {
     const initialize = async () => {
       // The browser can return through the custom protocol while the desktop
       // renderer is still mounting. Read the main-process copy first so a
-      // one-time deep-link event cannot leave the app stuck on onboarding.
+      // one-time deep-link event cannot leave the app stuck on the Welcome
+      // screen.
       const pendingSession = await window.app?.auth?.getSession?.();
       if (pendingSession?.access_token && pendingSession?.refresh_token) {
         const { data, error } = await supabase.auth.setSession({

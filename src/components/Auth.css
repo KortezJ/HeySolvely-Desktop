@@ -1,6 +1,6 @@
-@import "../../shared/onboarding-background.css";
+@import "../../shared/welcome-background.css";
 
-.onboarding-root {
+.welcome-root {
   --sign-in-focus: #153354;
   --sign-in-ink: #0d111b;
   --scrollbar-ink: var(--sign-in-ink);
@@ -17,13 +17,13 @@
   height: 100%;
   min-width: 0;
   overflow: auto;
-  background-color: var(--onboarding-background);
+  background-color: var(--welcome-background);
   color: var(--sign-in-ink);
   font-family: "Inter", sans-serif;
   font-weight: 600;
 }
 
-.onboarding-window-bar {
+.welcome-window-bar {
   position: absolute;
   inset: 0 0 auto;
   z-index: 1;
@@ -33,12 +33,12 @@
   -webkit-app-region: drag;
 }
 
-.onboarding-window-controls {
+.welcome-window-controls {
   display: flex;
   -webkit-app-region: no-drag;
 }
 
-.onboarding-language-icon {
+.welcome-language-icon {
   display: flex;
   align-self: center;
   align-items: center;
@@ -48,12 +48,12 @@
   -webkit-app-region: no-drag;
 }
 
-.onboarding-language-icon svg {
+.welcome-language-icon svg {
   flex: none;
   color: color-mix(in srgb, var(--sign-in-subtitle) 83%, white);
 }
 
-.onboarding-language-icon select {
+.welcome-language-icon select {
   max-width: min(155px, 32vw);
   min-height: 26px;
   padding-inline: 8px;
@@ -65,7 +65,7 @@
   cursor: pointer;
 }
 
-.onboarding-window-controls button {
+.welcome-window-controls button {
   display: grid;
   place-items: center;
   width: 46px;
@@ -76,28 +76,28 @@
   cursor: pointer;
 }
 
-.onboarding-window-controls svg {
+.welcome-window-controls svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;
 }
 
-.onboarding-window-controls button:hover {
+.welcome-window-controls button:hover {
   background: rgba(25, 25, 29, 0.08);
 }
 
-.onboarding-window-controls button:last-child:hover {
+.welcome-window-controls button:last-child:hover {
   background: #c42b1c;
   color: #fff;
 }
 
-.onboarding-window-controls button:focus-visible {
+.welcome-window-controls button:focus-visible {
   outline: 2px solid var(--sign-in-focus);
   outline-offset: -3px;
 }
 
-.onboarding-sign-in-panel {
+.welcome-sign-in-panel {
   box-sizing: border-box;
   display: grid;
   isolation: isolate;
@@ -107,13 +107,13 @@
   text-align: center;
 }
 
-.onboarding-form {
+.welcome-form {
   grid-row: 2;
   width: min(calc(100% - 48px), 560px);
   padding: 28px 0 12px;
 }
 
-.onboarding-form h1 {
+.welcome-form h1 {
   margin: 0;
   padding: 0.06em 0.04em;
   background: linear-gradient(180deg, var(--sign-in-headline-ink) 0%, #626275 100%);
@@ -128,7 +128,7 @@
   text-wrap: balance;
 }
 
-.onboarding-intro {
+.welcome-intro {
   margin: 12px 0 32px;
   color: var(--sign-in-subtitle);
   font-family: var(--sign-in-main-font);
@@ -137,21 +137,21 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .onboarding-form .btn-primary {
+  .welcome-form .btn-primary {
     position: relative;
   }
 
-  .onboarding-form .btn-primary:enabled:not(:active, :focus-visible)::after {
+  .welcome-form .btn-primary:enabled:not(:active, :focus-visible)::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    animation: onboarding-sign-in-pulse 2.8s ease-out infinite;
+    animation: welcome-sign-in-pulse 2.8s ease-out infinite;
   }
 }
 
-@keyframes onboarding-sign-in-pulse {
+@keyframes welcome-sign-in-pulse {
   0% {
     box-shadow: 0 0 0 0 rgb(45 159 232 / 0.36);
   }
@@ -161,64 +161,7 @@
   }
 }
 
-.onboarding-preview-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(100%, 260px);
-  margin: 14px auto 10px;
-  color: var(--sign-in-muted);
-  font-size: 12px;
-}
-
-.onboarding-preview-divider::before,
-.onboarding-preview-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: #dfe5ed;
-}
-
-.onboarding-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-inline: auto;
-  padding: 9px 18px;
-  border: 1px solid #b8c6d8;
-  background: #fff;
-  color: #2d3a52;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
-}
-
-.onboarding-preview:hover:not(:disabled) {
-  border-color: #7b9bc2;
-  background: #f5f9ff;
-  box-shadow: 0 2px 8px rgba(45, 58, 82, 0.12);
-}
-
-.onboarding-preview:focus-visible {
-  outline: 2px solid var(--sign-in-focus);
-  outline-offset: 3px;
-}
-
-.onboarding-preview:disabled {
-  opacity: 0.65;
-  cursor: default;
-}
-
-.onboarding-preview-note {
-  margin: 7px 0 0;
-  color: var(--sign-in-muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.onboarding-status {
+.welcome-status {
   min-height: 3em;
   margin: 12px 0 0;
   color: var(--sign-in-muted);
@@ -226,11 +169,11 @@
   line-height: 1.5;
 }
 
-.onboarding-status-error {
+.welcome-status-error {
   color: #781d24;
 }
 
-.onboarding-footer {
+.welcome-footer {
   box-sizing: border-box;
   position: relative;
   display: grid;
@@ -241,20 +184,20 @@
   gap: 12px;
   width: 100%;
   padding: 12px 24px clamp(24px, 5vh, 44px);
-  background-color: var(--onboarding-footer-color);
+  background-color: var(--welcome-footer-color);
 }
 
-.onboarding-footer::before {
+.welcome-footer::before {
   content: '';
   position: absolute;
   inset: auto 0 100%;
   z-index: -1;
   height: clamp(144px, 34vh, 260px);
-  background: var(--onboarding-footer-fade);
+  background: var(--welcome-footer-fade);
   pointer-events: none;
 }
 
-.onboarding-consent {
+.welcome-consent {
   width: min(100%, 44ch);
   margin: 0;
   padding-block: 3px 5px;
@@ -264,37 +207,37 @@
   text-wrap: pretty;
 }
 
-.onboarding-consent a {
+.welcome-consent a {
   color: var(--sign-in-headline-ink);
   font-weight: 700;
   text-decoration: none;
   transition: color 150ms ease;
 }
 
-.onboarding-consent a:hover {
+.welcome-consent a:hover {
   color: #000;
 }
 
-.onboarding-consent a:focus-visible {
+.welcome-consent a:focus-visible {
   outline: 2px solid var(--sign-in-focus);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-.onboarding-school-logos {
+.welcome-school-logos {
   width: min(100%, 500px);
   overflow: hidden;
   mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
 }
 
-.onboarding-school-track {
+.welcome-school-track {
   --school-logo-gap: clamp(14px, 2.3vw, 24px);
   display: flex;
   width: max-content;
-  animation: onboarding-school-scroll var(--school-cycle-duration) linear infinite;
+  animation: welcome-school-scroll var(--school-cycle-duration) linear infinite;
 }
 
-.onboarding-school-group {
+.welcome-school-group {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -302,30 +245,30 @@
   padding-inline: calc(var(--school-logo-gap) / 2);
 }
 
-.onboarding-school-logos:is(:hover, :focus-within) .onboarding-school-track {
+.welcome-school-logos:is(:hover, :focus-within) .welcome-school-track {
   animation-play-state: paused;
 }
 
-@keyframes onboarding-school-scroll {
+@keyframes welcome-school-scroll {
   to { transform: translateX(-50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .onboarding-school-logos {
+  .welcome-school-logos {
     overflow-x: auto;
     mask-image: none;
   }
 
-  .onboarding-school-track {
+  .welcome-school-track {
     animation: none;
   }
 
-  .onboarding-school-repeat {
+  .welcome-school-repeat {
     display: none;
   }
 }
 
-.onboarding-school-logos img {
+.welcome-school-logos img {
   display: block;
   flex-shrink: 0;
   width: clamp(84px, 14vw, 112px);
@@ -334,26 +277,26 @@
 }
 
 @media (max-width: 600px) {
-  .onboarding-form {
+  .welcome-form {
     padding-top: 24px;
   }
 }
 
 @media (max-height: 460px) {
-  .onboarding-form {
+  .welcome-form {
     padding-block: 12px 4px;
   }
 
-  .onboarding-intro {
+  .welcome-intro {
     margin-block: 8px 20px;
   }
 
-  .onboarding-footer {
+  .welcome-footer {
     gap: 8px;
     padding-bottom: 16px;
   }
 
-  .onboarding-school-logos img {
+  .welcome-school-logos img {
     height: 38px;
   }
 }

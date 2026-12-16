@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SettingsPane, { ContactSupportDialog, SettingsNavigation, UserIcon, getAccountName } from './SettingsModal.jsx';
+import SettingsPane, { ContactSupportDialog, SETTINGS_TABS, SettingsNavigation, UserIcon, getAccountName } from './SettingsModal.jsx';
 import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
 import { SessionSummary, SessionTranscript } from './SessionReviewText.jsx';
-import { sampleSession } from './sampleSession.js';
 import {
   deleteAssistantSession,
   getAssistantSession,
@@ -15,24 +14,20 @@ import {
 } from '../lib/assistantSessions.js';
 import './Dashboard.css';
 
-function SidebarToggleIcon() {
+function Magnifier() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m17,12v2c0,1.657-1.343,3-3,3h-2" />
-      <path d="m3,8v-2c0-1.657,1.343-3,3-3h2" />
-      <polyline points="17 8 17 3 12 3" />
-      <polyline points="3 12 3 17 8 17" />
-      <line x1="12" x2="17" y1="8" y2="3" />
-      <line x1="8" x2="3" y1="12" y2="17" />
+    <svg width="15" height="15" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M11.1083 11.1083a.75.75 0 0 1 1.0606 0l4.1114 4.1114a.75.75 0 0 1-1.0606 1.0606l-4.1114-4.1114a.75.75 0 0 1 0-1.0606Z" />
+      <path fillRule="evenodd" d="M1.5 7.75a6.25 6.25 0 1 1 12.5 0 6.25 6.25 0 0 1-12.5 0ZM7.75 3a4.75 4.75 0 1 0 0 9.5 4.75 4.75 0 0 0 0-9.5Z" />
     </svg>
   );
 }
 
 function HomeIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      <path d="M9 21v-7h6v7" />
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="m10 6.105-7 4.648v3.246c0 2.206 1.794 4 4 4h2v-3a1 1 0 0 1 2 0v3h2c2.206 0 4-1.794 4-4v-3.217z" />
+      <path d="m17.499 8.5c-.19 0-.383-.054-.554-.168L10 3.702l-6.945 4.63a1 1 0 0 1-1.11-1.664l7.5-5a1 1 0 0 1 1.109 0l7.5 5a1 1 0 0 1-.555 1.832Z" />
     </svg>
   );
 }
@@ -48,18 +43,26 @@ function RefreshIcon() {
 
 function EyeIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M15.008,6.083l.881-1.441c.216-.354,.105-.815-.248-1.031-.354-.215-.815-.105-1.031,.248l-.907,1.482c-.678-.331-1.388-.588-2.124-.769l.333-1.655c.082-.406-.182-.802-.587-.883-.405-.078-.802,.181-.883,.587l-.339,1.685c-.364-.037-.732-.057-1.103-.057s-.739,.02-1.103,.057l-.339-1.685c-.082-.406-.48-.666-.883-.587-.406,.082-.669,.477-.587,.883l.333,1.655c-.736,.181-1.446,.438-2.124,.769l-.907-1.482c-.215-.353-.677-.463-1.031-.248-.353,.216-.464,.678-.248,1.031l.881,1.441c-.594,.402-1.154,.867-1.668,1.392-.29,.295-.285,.771,.011,1.061,.295,.29,.77,.285,1.061-.011,1.754-1.789,4.1-2.774,6.605-2.774s4.851,.985,6.605,2.774c.147,.15,.341,.225,.536,.225,.189,0,.379-.071,.525-.214,.296-.29,.301-.765,.011-1.061-.515-.525-1.074-.99-1.668-1.392Z" />
+      <circle cx="9" cy="10.5" r="3.5" />
     </svg>
   );
 }
 
 function EyeClosedIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-      <line x1="1" y1="1" x2="23" y2="23" />
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <path d="M16.666,6.734c-.295-.29-.77-.285-1.061,.011-1.754,1.789-4.1,2.774-6.605,2.774s-4.851-.985-6.605-2.774c-.29-.295-.765-.3-1.061-.011-.296,.29-.301,.765-.011,1.061,.515,.525,1.074,.99,1.669,1.393l-.881,1.441c-.216,.353-.105,.815,.249,1.031,.122,.075,.257,.11,.391,.11,.252,0,.499-.127,.64-.359l.906-1.482c.678,.331,1.388,.588,2.124,.769l-.333,1.655c-.082,.406,.182,.802,.587,.883,.05,.01,.1,.015,.149,.015,.35,0,.663-.246,.734-.602l.339-1.685c.364,.037,.732,.057,1.103,.057s.739-.02,1.103-.057l.339,1.685c.072,.356,.385,.602,.734,.602,.049,0,.099-.005,.149-.015,.406-.082,.669-.477,.587-.883l-.333-1.655c.736-.181,1.446-.438,2.124-.769l.906,1.482c.141,.231,.388,.359,.64,.359,.134,0,.269-.036,.391-.11,.354-.216,.465-.678,.249-1.031l-.881-1.441c.594-.403,1.154-.867,1.669-1.393,.29-.295,.285-.771-.011-1.061Z" />
+    </svg>
+  );
+}
+
+function StartWindowIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+      <path fill="currentColor" fillRule="evenodd" d="m14,3H6c-1.657,0-3,1.343-3,3v2h14v-2c0-1.657-1.343-3-3-3Zm-8,3c-.552,0-1-.448-1-1s.448-1,1-1,1,.448,1,1-.448,1-1,1Zm3,0c-.552,0-1-.448-1-1s.448-1,1-1,1,.448,1,1-.448,1-1,1Z" />
+      <rect x="3" y="3" width="14" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
     </svg>
   );
 }
@@ -342,6 +345,22 @@ function displaySessionFromSnapshot(snapshot) {
 }
 
 export default function Dashboard({ onStart, starting = false, onSignOut, userSession }) {
+  const [overlayShortcut, setOverlayShortcut] = useState('');
+
+  useEffect(() => {
+    const keybinds = window.app?.keybinds;
+    if (!keybinds) return;
+    let current = true;
+    const update = (bindings) => {
+      if (current) setOverlayShortcut(bindings?.toggleOverlay || '');
+    };
+    const unsubscribe = keybinds.onUpdated(update);
+    void keybinds.get().then(update).catch(() => {});
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, []);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const accountMetadata = userSession?.user?.user_metadata;
   const avatarUrl = [accountMetadata?.avatar_url, accountMetadata?.picture]
@@ -369,6 +388,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
   const win = window.app?.win;
   const [isMaximized, setIsMaximized] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchDialog = useRef(null);
   useEffect(() => win?.onMaximizedChange?.(setIsMaximized), [win]);
 
   useEffect(() => {
@@ -615,7 +635,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     setMeetingTab('summary');
     setMeetingNotes(session.summary || '');
     setMeetingQuestion('');
-    if (session.isSample) return;
     const detail = await getAssistantSession(session.id, userId);
     if (requestId === sessionDetailRequest.current && detail.data) {
       setSelectedSession(detail.data);
@@ -634,10 +653,8 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     setSessionsError('');
     try {
       const result = await window.app?.session?.resume?.({
-        ...(selectedSession.isSample ? {} : {
-          sessionId: selectedSession.id,
-          clientSessionId: selectedSession.clientSessionId,
-        }),
+        sessionId: selectedSession.id,
+        clientSessionId: selectedSession.clientSessionId,
         title: selectedSession.title,
         restore: {
           title: selectedSession.title,
@@ -669,8 +686,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     const nextSummary = String(summary || '');
     setSelectedSession((current) => current ? { ...current, summary: nextSummary } : current);
     setMeetingNotes(nextSummary);
-    if (selectedSession.isSample) return;
-
     const result = await updateAssistantSummary(selectedSession.id, userId, nextSummary);
     if (!result.ok) {
       setSessionsError(result.error?.message || 'The summary could not be saved.');
@@ -690,10 +705,8 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
     setSessionsError('');
     try {
       const result = await window.app?.session?.ask?.({
-        ...(selectedSession.isSample ? {} : {
-          sessionId: selectedSession.id,
-          clientSessionId: selectedSession.clientSessionId,
-        }),
+        sessionId: selectedSession.id,
+        clientSessionId: selectedSession.clientSessionId,
         question,
         transcriptData: selectedSession.transcript,
         messages: selectedSession.messages,
@@ -708,9 +721,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
       ];
       setSelectedSession((current) => current ? { ...current, messages: nextMessages } : current);
       setMeetingQuestion('');
-      if (!selectedSession.isSample) {
-        await appendAssistantMessages(selectedSession.id, userId, nextMessages.slice(-2));
-      }
+      await appendAssistantMessages(selectedSession.id, userId, nextMessages.slice(-2));
     } catch (error) {
       setSessionsError(error?.message || 'The assistant could not answer.');
     } finally {
@@ -729,39 +740,98 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
 
   const closeSettings = useCallback(() => setSettingsTab(null), []);
   const accountName = getAccountName(userSession?.user);
-  const showTopbarProfile = !isSidebarOpen && !settingsTab && !selectedSession;
   const profileAvatar = avatarUrl && avatarUrl !== failedAvatarUrl ? (
     <img src={avatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailedAvatarUrl(avatarUrl)} />
   ) : (
     <UserIcon />
   );
   const query = searchQuery.trim().toLowerCase();
-  const visibleGroups = query
-    ? sessionGroups.map((group) => ({
-      ...group,
-      sessions: group.sessions.filter((session) => session.title?.toLowerCase().includes(query)),
-    })).filter((group) => group.sessions.length > 0)
-    : sessionGroups;
+  const matchesSearch = (label) => label.toLowerCase().includes(query);
+  const searchSections = [
+    { label: 'Actions', items: [
+      { label: 'View sessions', Icon: HomeIcon, run: () => { closeSettings(); handleBackToSessions(); } },
+      ...(!starting && !sessionInProgress ? [{ label: 'Start Solvely', Icon: StartWindowIcon, run: handleToggleSession }] : []),
+    ].filter(({ label }) => matchesSearch(label)) },
+    { label: 'Settings', items: SETTINGS_TABS.filter(({ label }) => matchesSearch(label))
+      .map(({ label, id, Icon }) => ({ label, id, Icon, run: () => setSettingsTab(id) })) },
+    { label: 'Saved sessions', items: sessionGroups.flatMap(({ sessions }) => sessions)
+      .filter(({ title }) => matchesSearch(title)).slice(0, 12)
+      .map((session) => ({ label: session.title, id: session.id, Icon: Magnifier, run: () => {
+        closeSettings();
+        void handleOpenSession(session);
+      } })) },
+  ].filter(({ items }) => items.length);
 
   return (
     <main className={`dashboard-root${isSidebarOpen ? ' is-sidebar-open' : ''}`} aria-label="Dashboard">
+      <dialog
+        ref={searchDialog}
+        className="dashboard-search-dialog"
+        aria-label="Search Solvely"
+        onClose={() => setSearchQuery('')}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+            event.currentTarget.close();
+          }
+        }}
+      >
+        <form method="dialog" className="dashboard-search-field" onSubmit={(event) => {
+          event.preventDefault();
+          const first = searchSections[0]?.items[0];
+          if (!first) return;
+          searchDialog.current?.close();
+          void first.run();
+        }}>
+          <Magnifier />
+          <input type="search" aria-label="Search sessions and settings" placeholder="Search sessions and settings…" autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+        </form>
+        <div className="dashboard-search-results">
+          {searchSections.map(({ label, items }) => (
+            <section key={label}>
+              <h2>{label}</h2>
+              {items.map(({ label, id, Icon, run }) => (
+                <button type="button" className="dashboard-search-result" key={id ?? label} onClick={() => {
+                  searchDialog.current?.close();
+                  void run();
+                }}>
+                  <Icon />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </section>
+          ))}
+          {!searchSections.length && <p role="status">No matching sessions, settings, or actions.</p>}
+        </div>
+      </dialog>
       <div className="dashboard-canvas-wrap">
         <nav
           id="dashboard-sidebar"
           className="dashboard-sidebar"
           aria-label="Dashboard navigation"
-          inert={!isSidebarOpen}
         >
           <div className="dashboard-sidebar-inner">
-            {isSidebarOpen && (
-              <div className="dashboard-sidebar-profile">
-                <span className="dashboard-sidebar-avatar" aria-hidden="true">{profileAvatar}</span>
+            <div className="dashboard-sidebar-profile">
+              <button
+                type="button"
+                className="dashboard-sidebar-avatar"
+                aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+                title={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+                aria-expanded={isSidebarOpen}
+                aria-controls="dashboard-sidebar"
+                onClick={() => setIsSidebarOpen((open) => !open)}
+              >
+                {profileAvatar}
+              </button>
+              {isSidebarOpen && (
                 <span className="dashboard-sidebar-profile-name" title={accountName}>{accountName}</span>
-              </div>
-            )}
+              )}
+            </div>
             <button
               type="button"
               className="dashboard-sidebar-link"
+              title="Home"
               aria-current={selectedSession || settingsTab ? undefined : 'page'}
               onClick={() => {
                 closeSettings();
@@ -790,26 +860,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
           aria-label={settingsTab ? 'Dashboard settings' : selectedSession ? 'Lecture breakdown' : 'Main canvas'}
         >
           <div className="dashboard-topbar">
-            <div className="dashboard-navigation-controls">
-              <button
-                type="button"
-                className={showTopbarProfile ? 'topbar-sidebar-toggle has-profile' : 'topbar-sidebar-toggle'}
-                aria-label={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
-                title={isSidebarOpen ? 'Close dashboard sidebar' : 'Open dashboard sidebar'}
-                aria-controls="dashboard-sidebar"
-                aria-expanded={isSidebarOpen}
-                onClick={() => setIsSidebarOpen((open) => !open)}
-              >
-                {showTopbarProfile ? (
-                  <span className="topbar-profile-icon" aria-hidden="true">{profileAvatar}</span>
-                ) : (
-                  <SidebarToggleIcon />
-                )}
-              </button>
-              {showTopbarProfile && (
-                <span className="canvas-account-name">{accountName}</span>
-              )}
-            </div>
             {!settingsTab && selectedSession && (
               <button
                 type="button"
@@ -824,15 +874,10 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                 </svg>
               </button>
             )}
-            {!settingsTab && !selectedSession && (
-              <label className="dashboard-session-search">
-                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                  <circle cx="8.5" cy="8.5" r="4.5" />
-                  <path d="m12 12 4 4" strokeLinecap="round" />
-                </svg>
-                <input type="search" aria-label="Search sessions" placeholder="Search sessions…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
-              </label>
-            )}
+            <button type="button" className="dashboard-session-search" aria-haspopup="dialog" onClick={() => searchDialog.current?.showModal()}>
+              <Magnifier />
+              <span>Search Solvely…</span>
+            </button>
             <div className="dashboard-win-controls" role="group" aria-label="Window controls">
               <button
                 type="button"
@@ -927,10 +972,12 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                   </div>
 
                   <p className="canvas-subtitle">
-                    <button type="button" className="canvas-subtitle-link" onClick={onStart}>
-                      Take a screenshot
-                    </button>{' '}
-                    or record your screen to get started.
+                    Overlay shortcut
+                    {overlayShortcut && (
+                      <kbd className="canvas-overlay-shortcut">
+                        {overlayShortcut.split('+').map((key) => key === 'CommandOrControl' ? (window.app?.platform === 'darwin' ? 'Cmd' : 'Ctrl') : key).join(' + ')}
+                      </kbd>
+                    )}
                   </p>
                 </div>
 
@@ -957,11 +1004,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
 
           {/* Canvas body content */}
           <div className="canvas-body">
-            {import.meta.env.DEV && (
-              <button type="button" className="meeting-action-btn" onClick={() => void handleOpenSession(sampleSession)}>
-                Preview sample session
-              </button>
-            )}
             {sessionsLoading ? (
               <div className="session-empty-state">
                 <p className="session-empty-title">Loading sessions…</p>
@@ -976,10 +1018,6 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
                   <span>Try again</span>
                 </button>
               </div>
-            ) : query && visibleGroups.length === 0 ? (
-              <div className="session-empty-state">
-                <p className="session-empty-title">No matching sessions</p>
-              </div>
             ) : sessionGroups.length === 0 ? (
               <div className="session-empty-state">
                 <p className="session-empty-title">No sessions recorded yet</p>
@@ -989,7 +1027,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, userSe
               </div>
             ) : (
               <div className="session-groups">
-                {visibleGroups.map((group) => (
+                {sessionGroups.map((group) => (
                   <section key={group.date} className="session-group" aria-label={group.date}>
                     <h2 className="session-group-date">{group.date}</h2>
                     <div className="session-list" role="list">
