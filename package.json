@@ -1,5 +1,5 @@
 {
-  "version": "1.0.8",
+  "version": "1.0.9",
   "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",

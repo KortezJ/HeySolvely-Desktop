@@ -4,7 +4,26 @@ import {
   checkForUpdates,
   compareVersions,
   normalizeManifest,
+  resolveUpdateTargetPath,
 } from '../electron/updateManager.js';
+
+test('portable Windows updates replace the original launcher instead of the temporary Electron executable', () => {
+  const portableExecutableFile = 'C:\\Users\\Student\\Downloads\\HeySolvely.exe';
+  const runtimeExecutable = 'C:\\Users\\Student\\AppData\\Local\\Temp\\portable\\HeySolvely.exe';
+
+  assert.equal(resolveUpdateTargetPath({
+    portableExecutableFile,
+    executablePath: runtimeExecutable,
+    isPackaged: true,
+    platform: 'win32',
+  }), portableExecutableFile);
+  assert.equal(resolveUpdateTargetPath({
+    portableExecutableFile,
+    executablePath: runtimeExecutable,
+    isPackaged: false,
+    platform: 'win32',
+  }), runtimeExecutable);
+});
 
 test('update versions compare as semantic versions', () => {
   assert.equal(compareVersions('1.0.2', '1.0.1'), 1);

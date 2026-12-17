@@ -8,6 +8,19 @@ const UPDATE_RELEASE_URL = 'https://github.com/KortezJ/HeySolvely-Desktop/releas
 export const UPDATE_MANIFEST_URL = `${UPDATE_RELEASE_URL}/latest.json`;
 export const UPDATE_ASSET_URL = `${UPDATE_RELEASE_URL}/HeySolvely.exe`;
 
+export function resolveUpdateTargetPath({
+  portableExecutableFile,
+  executablePath,
+  isPackaged = false,
+  platform = process.platform,
+}) {
+  const portablePath = typeof portableExecutableFile === 'string' ? portableExecutableFile.trim() : '';
+  if (isPackaged && platform === 'win32' && portablePath && path.win32.isAbsolute(portablePath)) {
+    return path.win32.normalize(portablePath);
+  }
+  return executablePath;
+}
+
 const MIN_EXECUTABLE_BYTES = 1_000_000;
 const REQUEST_HEADERS = {
   Accept: 'application/json',
@@ -149,6 +162,7 @@ export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = glob
 export function installUpdate({
   downloadedPath,
   targetPath,
+  parentPid = 0,
   isPackaged = false,
   platform = process.platform,
   pid = process.pid,
@@ -163,31 +177,83 @@ export function installUpdate({
     return { ok: false, error: 'The update is already running.' };
   }
 
-  // The portable build has no installer process to hand the update to. A
-  // short-lived PowerShell helper waits for this process to exit, swaps the
-  // executable, and launches the new copy. Paths are supplied through the
-  // helper environment so spaces and special characters remain safe.
+  // The portable launcher remains alive until its extracted Electron child
+  // exits, so the helper waits for both processes before replacing the outer
+  // launcher. Paths are supplied through the helper environment so spaces
+  // and special characters remain safe.
   const script = `
 $source = $env:SOLVELY_UPDATE_SOURCE
 $target = $env:SOLVELY_UPDATE_TARGET
 $processId = [int]$env:SOLVELY_UPDATE_PID
+$portableParentId = [int]$env:SOLVELY_UPDATE_PARENT_PID
 $deadline = (Get-Date).AddSeconds(90)
+$form = $null
+$status = $null
+try {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  $form = New-Object System.Windows.Forms.Form
+  $form.Text = 'HeySolvely update'
+  $form.Width = 390
+  $form.Height = 145
+  $form.StartPosition = 'CenterScreen'
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.ControlBox = $false
+  $form.ShowInTaskbar = $false
+  $form.TopMost = $true
+  $form.BackColor = [System.Drawing.Color]::FromArgb(29, 30, 34)
+  $status = New-Object System.Windows.Forms.Label
+  $status.Text = 'Installing the HeySolvely update…'
+  $status.ForeColor = [System.Drawing.Color]::FromArgb(247, 247, 247)
+  $status.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Regular)
+  $status.AutoSize = $true
+  $status.Left = 22
+  $status.Top = 23
+  $form.Controls.Add($status)
+  $progress = New-Object System.Windows.Forms.ProgressBar
+  $progress.Style = 'Marquee'
+  $progress.MarqueeAnimationSpeed = 24
+  $progress.Left = 22
+  $progress.Top = 62
+  $progress.Width = 330
+  $progress.Height = 16
+  $form.Controls.Add($progress)
+  $form.Show()
+  [System.Windows.Forms.Application]::DoEvents()
+} catch {
+  $form = $null
+}
 while ((Get-Date) -lt $deadline) {
-  if ($null -eq (Get-Process -Id $processId -ErrorAction SilentlyContinue)) { break }
+  $appRunning = $null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue)
+  $portableParentRunning = $portableParentId -gt 0 -and $null -ne (Get-Process -Id $portableParentId -ErrorAction SilentlyContinue)
+  if (-not $appRunning -and -not $portableParentRunning) { break }
+  if ($form) { [System.Windows.Forms.Application]::DoEvents() }
   Start-Sleep -Milliseconds 400
 }
-if (-not (Test-Path -LiteralPath $source)) { exit 2 }
+$appRunning = $null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue)
+$portableParentRunning = $portableParentId -gt 0 -and $null -ne (Get-Process -Id $portableParentId -ErrorAction SilentlyContinue)
+if ($appRunning -or $portableParentRunning) {
+  if ($status) { $status.Text = 'HeySolvely is still closing. Please try again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+  exit 4
+}
+if (-not (Test-Path -LiteralPath $source)) {
+  if ($status) { $status.Text = 'The update file is missing. Please try again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+  exit 2
+}
 $backup = "$target.solvely-old"
 try {
+  if ($status) { $status.Text = 'Applying the update…'; [System.Windows.Forms.Application]::DoEvents() }
   if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
   if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup -Force }
   Move-Item -LiteralPath $source -Destination $target -Force
   Start-Process -FilePath $target
+  if ($form) { $form.Close() }
   if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
 } catch {
   if (-not (Test-Path -LiteralPath $target) -and (Test-Path -LiteralPath $backup)) {
     Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue
   }
+  if ($status) { $status.Text = 'Could not finish the update. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
   exit 3
 }
 `;
@@ -204,6 +270,7 @@ try {
         SOLVELY_UPDATE_SOURCE: path.resolve(downloadedPath),
         SOLVELY_UPDATE_TARGET: path.resolve(targetPath),
         SOLVELY_UPDATE_PID: String(pid),
+        SOLVELY_UPDATE_PARENT_PID: String(Number.isInteger(parentPid) ? parentPid : 0),
       },
     },
   );

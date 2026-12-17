@@ -38,6 +38,7 @@ import {
   checkForUpdates,
   downloadUpdate,
   installUpdate,
+  resolveUpdateTargetPath,
 } from './updateManager.js';
 import { shouldUseWindowsGpuSandboxFallback } from './windowsStartup.js';
 
@@ -190,19 +191,32 @@ function sendUpdateStatus(status, detail = {}) {
 }
 
 function updateContext() {
-  let executablePath = process.execPath;
+  let runtimeExecutablePath = process.execPath;
   try {
-    executablePath = app.getPath('exe');
+    runtimeExecutablePath = app.getPath('exe');
   } catch {
     // Electron exposes the executable path after startup on supported builds;
     // process.execPath remains a safe fallback for development diagnostics.
   }
+  const portableExecutableFile = process.env.PORTABLE_EXECUTABLE_FILE;
+  const portableTargetExists = app.isPackaged
+    && process.platform === 'win32'
+    && typeof portableExecutableFile === 'string'
+    && path.win32.isAbsolute(portableExecutableFile)
+    && fs.existsSync(portableExecutableFile);
+  const executablePath = resolveUpdateTargetPath({
+    portableExecutableFile: portableTargetExists ? portableExecutableFile : '',
+    executablePath: runtimeExecutablePath,
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+  });
   return {
     currentVersion: app.getVersion(),
     isPackaged: app.isPackaged,
     platform: process.platform,
     tempDirectory: app.getPath('temp'),
     executablePath,
+    portableParentPid: portableTargetExists && Number.isInteger(process.ppid) ? process.ppid : 0,
   };
 }
 
@@ -1429,6 +1443,7 @@ ipcMain.handle('app:update-install', () => {
   const result = installUpdate({
     downloadedPath: downloadedUpdate?.path,
     targetPath: context.executablePath,
+    parentPid: context.portableParentPid,
     isPackaged: context.isPackaged,
     platform: context.platform,
     pid: process.pid,
