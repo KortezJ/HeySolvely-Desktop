@@ -38,6 +38,7 @@ import {
   checkForUpdates,
   downloadUpdate,
   installUpdate,
+  UPDATE_INSTALLER_ASSET_URL,
   resolveUpdateTargetPath,
 } from './updateManager.js';
 import { shouldUseWindowsGpuSandboxFallback } from './windowsStartup.js';
@@ -216,15 +217,17 @@ function updateContext() {
     platform: process.platform,
     tempDirectory: app.getPath('temp'),
     executablePath,
+    updateMode: portableTargetExists ? 'portable' : 'installer',
     portableParentPid: portableTargetExists && Number.isInteger(process.ppid) ? process.ppid : 0,
   };
 }
 
 async function stageUpdateInBackground() {
   if (!app.isPackaged || process.platform !== 'win32' || downloadedUpdate) return;
+  const context = updateContext();
   let downloadStarted = false;
   try {
-    const result = await checkForUpdates(updateContext());
+    const result = await checkForUpdates(context);
     if (!result.ok || !result.available || !result.canInstall) return;
     pendingUpdateManifest = result.manifest;
     downloadStarted = true;
@@ -232,6 +235,9 @@ async function stageUpdateInBackground() {
     downloadedUpdate = await downloadUpdate({
       manifest: result.manifest,
       tempDirectory: app.getPath('temp'),
+      ...(context.updateMode === 'installer'
+        ? { assetUrl: UPDATE_INSTALLER_ASSET_URL, assetName: 'HeySolvely-Setup.exe' }
+        : {}),
       onProgress: (progress) => sendUpdateStatus('downloading', { version: result.remoteVersion, ...progress }),
     });
     sendUpdateStatus('ready', { version: downloadedUpdate.version });
@@ -1424,6 +1430,9 @@ ipcMain.handle('app:update-download', async () => {
     downloadedUpdate = await downloadUpdate({
       manifest,
       tempDirectory: context.tempDirectory,
+      ...(context.updateMode === 'installer'
+        ? { assetUrl: UPDATE_INSTALLER_ASSET_URL, assetName: 'HeySolvely-Setup.exe' }
+        : {}),
       onProgress: (progress) => sendUpdateStatus('downloading', { version: manifest.version, ...progress }),
     });
     sendUpdateStatus('ready', { version: downloadedUpdate.version });
@@ -1447,6 +1456,7 @@ ipcMain.handle('app:update-install', () => {
     isPackaged: context.isPackaged,
     platform: context.platform,
     pid: process.pid,
+    installer: context.updateMode === 'installer',
   });
   if (result.ok) {
     downloadedUpdate = null;

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 const UPDATE_RELEASE_URL = 'https://github.com/KortezJ/HeySolvely-Desktop/releases/download/latest';
 export const UPDATE_MANIFEST_URL = `${UPDATE_RELEASE_URL}/latest.json`;
 export const UPDATE_ASSET_URL = `${UPDATE_RELEASE_URL}/HeySolvely.exe`;
+export const UPDATE_INSTALLER_ASSET_URL = `${UPDATE_RELEASE_URL}/HeySolvely-Setup.exe`;
 
 export function resolveUpdateTargetPath({
   portableExecutableFile,
@@ -104,11 +105,18 @@ export async function checkForUpdates({
   }
 }
 
-export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = globalThis.fetch, onProgress }) {
+export async function downloadUpdate({
+  manifest,
+  tempDirectory,
+  fetchImpl = globalThis.fetch,
+  onProgress,
+  assetUrl = UPDATE_ASSET_URL,
+  assetName = 'HeySolvely.exe',
+}) {
   if (!manifest?.version) throw new Error('Check for updates before downloading.');
   if (typeof fetchImpl !== 'function') throw new Error('The update service is unavailable in this build.');
 
-  const response = await fetchImpl(UPDATE_ASSET_URL, {
+  const response = await fetchImpl(assetUrl, {
     cache: 'no-store',
     headers: REQUEST_HEADERS,
   });
@@ -146,7 +154,7 @@ export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = glob
   }
 
   const safeVersion = manifest.version.replace(/[^0-9.]/g, '_');
-  const fileName = `HeySolvely-${safeVersion}-${Date.now()}.exe`;
+  const fileName = `HeySolvely-${safeVersion}-${assetName === 'HeySolvely-Setup.exe' ? 'Setup-' : ''}${Date.now()}.exe`;
   const destination = path.join(tempDirectory, fileName);
   await fs.promises.mkdir(tempDirectory, { recursive: true });
   await fs.promises.writeFile(destination, bytes, { mode: 0o755 });
@@ -155,6 +163,7 @@ export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = glob
     ok: true,
     status: 'ready',
     version: manifest.version,
+    asset: assetName,
     path: destination,
   };
 }
@@ -166,14 +175,15 @@ export function installUpdate({
   isPackaged = false,
   platform = process.platform,
   pid = process.pid,
+  installer = false,
 }) {
   if (!isPackaged || platform !== 'win32') {
     return { ok: false, error: 'Updates can only be installed from a packaged Windows build.' };
   }
-  if (!downloadedPath || !targetPath || !fs.existsSync(downloadedPath)) {
+  if (!downloadedPath || (!installer && !targetPath) || !fs.existsSync(downloadedPath)) {
     return { ok: false, error: 'The update download is not ready.' };
   }
-  if (path.resolve(downloadedPath) === path.resolve(targetPath)) {
+  if (!installer && path.resolve(downloadedPath) === path.resolve(targetPath)) {
     return { ok: false, error: 'The update is already running.' };
   }
 
@@ -186,6 +196,7 @@ $source = $env:SOLVELY_UPDATE_SOURCE
 $target = $env:SOLVELY_UPDATE_TARGET
 $processId = [int]$env:SOLVELY_UPDATE_PID
 $portableParentId = [int]$env:SOLVELY_UPDATE_PARENT_PID
+$isInstaller = $env:SOLVELY_UPDATE_INSTALLER -eq '1'
 $deadline = (Get-Date).AddSeconds(90)
 $form = $null
 $status = $null
@@ -240,6 +251,18 @@ if (-not (Test-Path -LiteralPath $source)) {
   if ($status) { $status.Text = 'The update file is missing. Please try again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
   exit 2
 }
+$workingDirectory = Split-Path -Parent $source
+if ($isInstaller) {
+  try {
+    if ($status) { $status.Text = 'Starting the HeySolvely installer…'; [System.Windows.Forms.Application]::DoEvents() }
+    Start-Process -FilePath $source -ArgumentList '/S' -WorkingDirectory $workingDirectory
+    if ($form) { $form.Close() }
+    exit 0
+  } catch {
+    if ($status) { $status.Text = 'Could not start the installer. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+    exit 5
+  }
+}
 $backup = "$target.solvely-old"
 try {
   if ($status) { $status.Text = 'Applying the update…'; [System.Windows.Forms.Application]::DoEvents() }
@@ -271,6 +294,7 @@ try {
         SOLVELY_UPDATE_TARGET: path.resolve(targetPath),
         SOLVELY_UPDATE_PID: String(pid),
         SOLVELY_UPDATE_PARENT_PID: String(Number.isInteger(parentPid) ? parentPid : 0),
+        SOLVELY_UPDATE_INSTALLER: installer ? '1' : '0',
       },
     },
   );
