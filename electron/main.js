@@ -227,7 +227,7 @@ async function stageUpdateInBackground() {
   const context = updateContext();
   let downloadStarted = false;
   try {
-    const result = await checkForUpdates(context);
+    const result = await checkForUpdates({ ...context, fetchImpl: net.fetch.bind(net) });
     if (!result.ok || !result.available || !result.canInstall) return;
     pendingUpdateManifest = result.manifest;
     downloadStarted = true;
@@ -235,6 +235,7 @@ async function stageUpdateInBackground() {
     downloadedUpdate = await downloadUpdate({
       manifest: result.manifest,
       tempDirectory: app.getPath('temp'),
+      fetchImpl: net.fetch.bind(net),
       ...(context.updateMode === 'installer'
         ? { assetUrl: UPDATE_INSTALLER_ASSET_URL, assetName: 'HeySolvely-Setup.exe' }
         : {}),
@@ -1401,7 +1402,7 @@ ipcMain.handle('app:update-check', async () => {
       manifest: pendingUpdateManifest,
     };
   }
-  const result = await checkForUpdates(updateContext());
+  const result = await checkForUpdates({ ...updateContext(), fetchImpl: net.fetch.bind(net) });
   pendingUpdateManifest = result.ok && result.available ? result.manifest : null;
   downloadedUpdate = null;
   return result;
@@ -1411,7 +1412,7 @@ ipcMain.handle('app:update-download', async () => {
   if (downloadedUpdate) return downloadedUpdate;
   let manifest = pendingUpdateManifest;
   if (!manifest) {
-    const check = await checkForUpdates(updateContext());
+    const check = await checkForUpdates({ ...updateContext(), fetchImpl: net.fetch.bind(net) });
     if (!check.ok || !check.available) return check;
     if (!check.canInstall) {
       return { ...check, ok: false, error: 'Updates can only be installed from a packaged Windows build.' };
@@ -1430,6 +1431,7 @@ ipcMain.handle('app:update-download', async () => {
     downloadedUpdate = await downloadUpdate({
       manifest,
       tempDirectory: context.tempDirectory,
+      fetchImpl: net.fetch.bind(net),
       ...(context.updateMode === 'installer'
         ? { assetUrl: UPDATE_INSTALLER_ASSET_URL, assetName: 'HeySolvely-Setup.exe' }
         : {}),
