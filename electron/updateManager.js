@@ -197,6 +197,11 @@ $target = $env:SOLVELY_UPDATE_TARGET
 $processId = [int]$env:SOLVELY_UPDATE_PID
 $portableParentId = [int]$env:SOLVELY_UPDATE_PARENT_PID
 $isInstaller = $env:SOLVELY_UPDATE_INSTALLER -eq '1'
+$logPath = Join-Path $env:TEMP 'HeySolvely-update.log'
+function Write-UpdateLog([string]$message) {
+  try { Add-Content -LiteralPath $logPath -Value "$(Get-Date -Format o) $message" -ErrorAction SilentlyContinue } catch {}
+}
+Write-UpdateLog "Update helper started. installer=$isInstaller source=$source target=$target app=$processId parent=$portableParentId"
 $deadline = (Get-Date).AddSeconds(90)
 $form = $null
 $status = $null
@@ -244,10 +249,12 @@ while ((Get-Date) -lt $deadline) {
 $appRunning = $null -ne (Get-Process -Id $processId -ErrorAction SilentlyContinue)
 $portableParentRunning = $portableParentId -gt 0 -and $null -ne (Get-Process -Id $portableParentId -ErrorAction SilentlyContinue)
 if ($appRunning -or $portableParentRunning) {
+  Write-UpdateLog 'Timed out waiting for HeySolvely to close.'
   if ($status) { $status.Text = 'HeySolvely is still closing. Please try again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
   exit 4
 }
 if (-not (Test-Path -LiteralPath $source)) {
+  Write-UpdateLog 'Update source file is missing.'
   if ($status) { $status.Text = 'The update file is missing. Please try again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
   exit 2
 }
@@ -255,28 +262,52 @@ $workingDirectory = Split-Path -Parent $source
 if ($isInstaller) {
   try {
     if ($status) { $status.Text = 'Starting the HeySolvely installer…'; [System.Windows.Forms.Application]::DoEvents() }
-    Start-Process -FilePath $source -ArgumentList '/S' -WorkingDirectory $workingDirectory
+    $started = Start-Process -FilePath $source -ArgumentList '/S' -WorkingDirectory $workingDirectory -PassThru
+    if ($null -eq $started) { throw 'The installer process did not start.' }
+    Write-UpdateLog "Installer started with PID $($started.Id)."
     if ($form) { $form.Close() }
     exit 0
   } catch {
+    Write-UpdateLog "Installer launch failed: $($_.Exception.Message)"
     if ($status) { $status.Text = 'Could not start the installer. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
     exit 5
   }
 }
 $backup = "$target.solvely-old"
+$replaced = $false
+for ($attempt = 1; $attempt -le 60; $attempt++) {
+  try {
+    if ($status) { $status.Text = 'Applying the update…'; [System.Windows.Forms.Application]::DoEvents() }
+    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup -Force }
+    Move-Item -LiteralPath $source -Destination $target -Force
+    $replaced = $true
+    break
+  } catch {
+    Write-UpdateLog "Replacement attempt $attempt failed: $($_.Exception.Message)"
+    if (-not (Test-Path -LiteralPath $target) -and (Test-Path -LiteralPath $backup)) {
+      Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 500
+  }
+}
+if (-not $replaced) {
+  Write-UpdateLog 'Could not replace the launcher after 60 attempts.'
+  if ($status) { $status.Text = 'Could not finish the update. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+  exit 3
+}
 try {
-  if ($status) { $status.Text = 'Applying the update…'; [System.Windows.Forms.Application]::DoEvents() }
-  if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
-  if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup -Force }
-  Move-Item -LiteralPath $source -Destination $target -Force
-  Start-Process -FilePath $target
+  $started = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -PassThru
+  if ($null -eq $started) { throw 'The updated app process did not start.' }
+  Write-UpdateLog "Updated app started with PID $($started.Id)."
   if ($form) { $form.Close() }
   if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
 } catch {
-  if (-not (Test-Path -LiteralPath $target) -and (Test-Path -LiteralPath $backup)) {
+  Write-UpdateLog "Updated app launch failed: $($_.Exception.Message)"
+  if (Test-Path -LiteralPath $backup) {
     Move-Item -LiteralPath $backup -Destination $target -Force -ErrorAction SilentlyContinue
   }
-  if ($status) { $status.Text = 'Could not finish the update. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+  if ($status) { $status.Text = 'Could not restart HeySolvely. Please launch it again.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
   exit 3
 }
 `;
