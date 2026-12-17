@@ -28,12 +28,15 @@ test('update manifest normalizes and preserves integrity metadata', () => {
   });
 });
 
-test('update check reports an available packaged Windows update', async () => {
-  const fetchImpl = async () => new Response(JSON.stringify({
-    version: '1.0.42',
-    commit: 'abc123',
-    sha256: 'a'.repeat(64),
-  }), { status: 200 });
+test('update check reads the rolling release and reports an available packaged Windows update', async () => {
+  const fetchImpl = async (url) => {
+    assert.equal(new URL(url).pathname, '/KortezJ/HeySolvely-Desktop/releases/download/latest/latest.json');
+    return new Response(JSON.stringify({
+      version: '1.0.42',
+      commit: 'abc123',
+      sha256: 'a'.repeat(64),
+    }), { status: 200 });
+  };
 
   const result = await checkForUpdates({
     currentVersion: '1.0.41',

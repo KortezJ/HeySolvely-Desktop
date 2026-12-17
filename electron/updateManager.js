@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-export const UPDATE_MANIFEST_URL =
-  'https://github.com/KortezJ/HeySolvely-Desktop/releases/latest/download/latest.json';
-export const UPDATE_ASSET_URL =
-  'https://github.com/KortezJ/HeySolvely-Desktop/releases/latest/download/HeySolvely.exe';
+// The rolling tag carries both files. GitHub's "Latest" release label can change.
+const UPDATE_RELEASE_URL = 'https://github.com/KortezJ/HeySolvely-Desktop/releases/download/latest';
+export const UPDATE_MANIFEST_URL = `${UPDATE_RELEASE_URL}/latest.json`;
+export const UPDATE_ASSET_URL = `${UPDATE_RELEASE_URL}/HeySolvely.exe`;
 
 const MIN_EXECUTABLE_BYTES = 1_000_000;
 const REQUEST_HEADERS = {

@@ -147,7 +147,7 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists."
           else
-            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
+            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest=false
           fi
 
       - name: Update rolling latest release
@@ -159,8 +159,8 @@ jobs:
           set -euo pipefail
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
-            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md
             gh release upload latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --latest
           else
-            gh release create latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA"
+            gh release create latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest
           fi

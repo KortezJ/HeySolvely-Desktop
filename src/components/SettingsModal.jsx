@@ -1731,11 +1731,6 @@ export default function SettingsPane({
               <SettingRow title="Member since">
                 <span className="settings-value">{memberSince}</span>
               </SettingRow>
-              {account.id && (
-                <SettingRow title="Account ID">
-                  <span className="settings-value">{account.id.slice(0, 8)}…</span>
-                </SettingRow>
-              )}
             </SettingsGroup>
           </>
         )}

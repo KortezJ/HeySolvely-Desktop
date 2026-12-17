@@ -32,6 +32,7 @@ export default function App() {
       if (!mounted) return;
       setSession(nextSession ?? null);
       if (nextSession) {
+        setAuthHandoff('idle');
         await window.app?.auth?.syncSession?.(nextSession);
       } else {
         await window.app?.auth?.clearSession?.();
@@ -70,6 +71,7 @@ export default function App() {
     });
 
     const removeDeepLinkListener = window.app?.auth?.onDeepLink?.((nextSession) => {
+      if (mounted) setAuthHandoff('finishing');
       void (async () => {
         try {
           if (!nextSession?.access_token || !nextSession?.refresh_token) {
@@ -119,7 +121,7 @@ export default function App() {
       if (!result?.ok) {
         throw new Error(result?.error || 'The browser sign-in page could not be opened.');
       }
-      setAuthHandoff('opened');
+      setAuthHandoff((state) => state === 'opening' ? 'opened' : state);
     } catch (error) {
       console.error('[auth] Could not open browser sign-in:', error?.message || error);
       setAuthHandoff('error');
@@ -212,7 +214,7 @@ export default function App() {
       <Auth
         onContinueWithGoogle={handleSignIn}
         checking={!authReady}
-        busy={authHandoff === 'opening'}
+        busy={authHandoff === 'opening' || authHandoff === 'finishing'}
         handoffState={authHandoff}
         accountDeleted={accountDeleted}
       />

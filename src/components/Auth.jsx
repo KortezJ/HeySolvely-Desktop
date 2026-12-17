@@ -27,6 +27,8 @@ const schoolLogos = [
 ];
 
 const handoffMessages = {
+  opening: 'Opening your browser…',
+  finishing: 'Finishing sign-in…',
   opened: 'Finish signing in through your browser.',
   error: 'The browser sign-in page could not be opened. Try again.',
 };
@@ -114,6 +116,9 @@ export default function Auth({
       ? 'Secure sign-in could not be completed. Please start sign-in again from this app.'
       : handoffMessages[handoffState];
   const win = window.app?.win;
+  const showProgress = !languageError && (checking || busy || handoffState === 'opened');
+  const signInLabel = busy ? handoffMessages[handoffState]
+    : handoffState === 'opened' ? 'Open browser again' : 'Sign in';
 
   return (
     <main className="welcome-root" aria-labelledby="welcome-title">
@@ -160,12 +165,13 @@ export default function Auth({
             className="btn-primary btn-primary--sky"
             onClick={() => void saveLanguage(language, true)}
             disabled={checking || busy || !languageReady || savingLanguage}
-            aria-label={t(busy ? 'Opening browser' : 'Sign in with Google')}
+            aria-label={t(signInLabel === 'Sign in' ? 'Sign in with Google' : signInLabel)}
           >
-            {t(busy ? 'Opening browser…' : 'Sign in')}
+            {t(signInLabel)}
             <PrimaryButtonChevron />
           </button>
           <p className={`welcome-status welcome-status-${handoffState}`} role="status">
+            {showProgress && <span className="welcome-status-spinner" aria-hidden="true" />}
             {(languageError || handoffMessage) && t(languageError || handoffMessage)}
           </p>
         </div>

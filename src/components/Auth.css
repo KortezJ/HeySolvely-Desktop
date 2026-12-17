@@ -173,6 +173,27 @@
   color: #781d24;
 }
 
+.welcome-status-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 7px;
+  border: 2px solid rgb(23 111 172 / 20%);
+  border-top-color: #176fac;
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-status-spinner {
+    animation: welcome-status-spin 750ms linear infinite;
+  }
+}
+
+@keyframes welcome-status-spin {
+  to { transform: rotate(360deg); }
+}
+
 .welcome-footer {
   box-sizing: border-box;
   position: relative;
