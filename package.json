@@ -1,5 +1,5 @@
 {
-  "version": "1.0.10",
+  "version": "1.0.11",
   "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",
@@ -64,9 +64,10 @@
           ]
         }
       ],
-      "artifactName": "HeySolvely-${version}.${ext}"
+      "artifactName": "HeySolvely-Portable-${version}.${ext}"
     },
     "nsis": {
+      "artifactName": "HeySolvely-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

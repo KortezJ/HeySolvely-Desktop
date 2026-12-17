@@ -66,10 +66,10 @@ jobs:
           if ($hasSigningCertificate) {
             npm run release:win
           } else {
-            Write-Warning 'No Windows signing certificate configured. Publishing an unsigned portable build; add WINDOWS_SIGNING_CERTIFICATE and WINDOWS_SIGNING_PASSWORD for trusted Windows downloads.'
+            Write-Warning 'No Windows signing certificate configured. Publishing unsigned Windows builds; add WINDOWS_SIGNING_CERTIFICATE and WINDOWS_SIGNING_PASSWORD for trusted Windows downloads.'
             node scripts/check-production-config.mjs
             npm run build:desktop
-            npx electron-builder --win portable --publish never
+            npx electron-builder --win nsis portable --publish never --config.forceCodeSigning=false
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($hasSigningCertificate) {
@@ -83,7 +83,7 @@ jobs:
         run: |
           $expected = Join-Path $PWD 'release/HeySolvely.exe'
           if (-not (Test-Path -LiteralPath $expected)) {
-            $exe = Get-ChildItem -LiteralPath release -Filter '*.exe' | Select-Object -First 1
+            $exe = Get-ChildItem -LiteralPath release -Filter "HeySolvely-Portable-$env:APP_VERSION.exe" | Select-Object -First 1
             if ($null -eq $exe) { throw 'electron-builder did not produce a Windows executable.' }
             Copy-Item -LiteralPath $exe.FullName -Destination $expected -Force
           }
@@ -95,6 +95,15 @@ jobs:
             Write-Warning 'The Windows executable is unsigned. Users may see a SmartScreen warning until a certificate is configured.'
           }
           Copy-Item -LiteralPath $expected -Destination "release/HeySolvely-$env:APP_VERSION.exe"
+          $installer = Join-Path $PWD "release/HeySolvely-Setup-$env:APP_VERSION.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "electron-builder did not produce the Windows installer: $installer"
+          }
+          $installerSignature = Get-AuthenticodeSignature -LiteralPath $installer
+          if ($env:SIGNED_BUILD -eq 'true' -and $installerSignature.Status -ne 'Valid') {
+            throw 'The Windows installer does not have a valid Authenticode signature.'
+          }
+          Copy-Item -LiteralPath $installer -Destination 'release/HeySolvely-Setup.exe' -Force
 
       - name: Create update manifest
         shell: pwsh
@@ -147,7 +156,7 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists."
           else
-            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest=false
+            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" "release/HeySolvely-Setup-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest=false
           fi
 
       - name: Update rolling latest release
@@ -159,8 +168,8 @@ jobs:
           set -euo pipefail
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
-            gh release upload latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload latest release/HeySolvely.exe release/HeySolvely-Setup.exe release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --latest
           else
-            gh release create latest release/HeySolvely.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest
+            gh release create latest release/HeySolvely.exe release/HeySolvely-Setup.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest
           fi
