@@ -1710,7 +1710,9 @@ function createOverlayWindow(opts = {}) {
     return { action: 'deny' };
   });
 
-  win.once('ready-to-show', () => {
+  // Show as soon as the local renderer has loaded. Waiting for Electron's
+  // ready-to-show event makes the overlay feel delayed on packaged builds.
+  win.webContents.once('did-finish-load', () => {
     if (overlayWindow !== win) return;
     overlayReady = true;
     if (overlayRequestedVisible) showOverlayWindow();

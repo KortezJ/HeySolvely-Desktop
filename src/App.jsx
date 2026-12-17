@@ -204,10 +204,15 @@ export default function App() {
     try {
       // Use the persisted setting from the main process instead of forcing
       // the overlay back into stealth mode every time it opens.
-      const result = await window.app?.overlay?.open?.();
+      const openOverlay = window.app?.overlay?.open;
+      if (typeof openOverlay !== 'function') {
+        throw new Error('The desktop overlay is unavailable. Please restart HeySolvely.');
+      }
+      const result = await openOverlay();
       if (!result?.ok) {
         throw new Error(result?.error || 'The overlay could not be opened.');
       }
+      return result;
     } catch (error) {
       const message = error?.message || 'The overlay could not be opened.';
       console.error('[overlay] Could not start:', message);

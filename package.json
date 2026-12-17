@@ -10,7 +10,7 @@
     "build": "vite build --config vite.config.mjs",
     "build:overlay": "vite build --config vite.overlay.config.js && node scripts/copy-overlay-preload.mjs",
     "build:desktop": "npm run build && npm run build:overlay",
-    "release:win": "node scripts/check-production-config.mjs && npm run build:desktop && electron-builder --win portable --publish never --config.forceCodeSigning=true",
+    "release:win": "node scripts/check-production-config.mjs && npm run build:desktop && electron-builder --win nsis portable --publish never --config.forceCodeSigning=false",
     "test": "node --test test/*.test.mjs",
     "start": "electron ."
   },
@@ -39,7 +39,7 @@
     "directories": {
       "output": "release"
     },
-    "artifactName": "HeySolvely.${ext}",
+    "artifactName": "HeySolvely-${version}.${ext}",
     "files": [
       "dist/**/*",
       "study-overlay/**/*",
@@ -52,12 +52,28 @@
       "icon": "build/icon.png",
       "target": [
         {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
           "target": "portable",
           "arch": [
             "x64"
           ]
         }
-      ]
+      ],
+      "artifactName": "HeySolvely-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "HeySolvely",
+      "uninstallDisplayName": "HeySolvely"
     }
   }
 }

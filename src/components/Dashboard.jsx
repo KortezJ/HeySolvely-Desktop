@@ -351,24 +351,7 @@ function displaySessionFromSnapshot(snapshot) {
 export default function Dashboard({ onStart, starting = false, onSignOut, onAccountDeleted, userSession }) {
   const { locale, t } = useAppLanguage();
   const [deletePrompt, setDeletePrompt] = useState(null);
-  const [deleteSeconds, setDeleteSeconds] = useState(8);
   const deleteDialog = useRef(null);
-
-  useEffect(() => {
-    if (!deletePrompt) return;
-    const timer = window.setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((deletePrompt.deadline - Date.now()) / 1000));
-      setDeleteSeconds(seconds);
-      if (!seconds) window.clearInterval(timer);
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [deletePrompt]);
-
-  useEffect(() => {
-    if (deletePrompt && deleteSeconds === 0 && !deleteDialog.current?.open) {
-      deleteDialog.current?.showModal();
-    }
-  }, [deletePrompt, deleteSeconds]);
   const [overlayShortcut, setOverlayShortcut] = useState('');
 
   useEffect(() => {
@@ -633,13 +616,12 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
 
   const requestSessionDeletion = (sessionId) => {
     if (deletePrompt?.sessionId === sessionId) return;
-    setDeleteSeconds(8);
-    setDeletePrompt({ sessionId, deadline: Date.now() + 8000 });
+    setDeletePrompt({ sessionId });
+    deleteDialog.current?.showModal();
   };
 
   const confirmSessionDeletion = async () => {
     if (!deletePrompt) return;
-    if (Date.now() < deletePrompt.deadline || deleteSeconds > 0) return;
     const { sessionId } = deletePrompt;
     deleteDialog.current?.close();
     if (selectedSessionId === sessionId) handleBackToSessions();
@@ -1112,14 +1094,11 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
                     <div className="session-list" role="list">
                       {group.sessions.map((session) => {
                         const confirming = deletePrompt?.sessionId === session.id;
-                        const waiting = confirming && deleteSeconds > 0;
-                        const deleteLabel = confirming && waiting
-                          ? t('Delete available in {seconds} seconds', { seconds: deleteSeconds })
-                          : t(confirming ? 'Confirm deletion' : 'Delete session');
+                        const deleteLabel = t(confirming ? 'Confirm deletion' : 'Delete session');
                         return (
                         <div
                           key={session.id}
-                          className={`session-row${confirming ? waiting ? ' is-delete-countdown' : ' is-delete-ready' : ''}`}
+                          className={`session-row${confirming ? ' is-delete-ready' : ''}`}
                           role="listitem"
                           tabIndex={0}
                           onClick={() => handleOpenSession(session)}
@@ -1144,13 +1123,12 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
                               className="session-action-btn session-trash-btn"
                               aria-label={deleteLabel}
                               title={deleteLabel}
-                              aria-disabled={waiting}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 requestSessionDeletion(session.id);
                               }}
                             >
-                              {waiting ? <span>{deleteSeconds}s</span> : <TrashFilled />}
+                              <TrashFilled />
                             </button>
                           </div>
                         </div>
