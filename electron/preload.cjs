@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('app', {
       ipcRenderer.on('app:update-ready', handler);
       return () => ipcRenderer.off('app:update-ready', handler);
     },
+    onStatus: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('app:update-status', handler);
+      return () => ipcRenderer.off('app:update-status', handler);
+    },
   },
   // Replays the splash: hides the window, reloads, shows the loader again.
   restart: () => ipcRenderer.invoke('app:restart'),

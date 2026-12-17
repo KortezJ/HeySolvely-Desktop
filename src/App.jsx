@@ -1,9 +1,50 @@
 import { useEffect, useState } from 'react';
 import Dashboard from './components/Dashboard.jsx';
 import Auth from './components/Auth.jsx';
+import './components/UpdateNotice.css';
 import { DESKTOP_AUTH_STORAGE_KEY, supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
+import { useAppLanguage } from '../shared/AppLanguageProvider.jsx';
+
+function UpdateNotice({ notice, onDismiss, onRetry, onRestart, t }) {
+  if (!notice) return null;
+  const version = notice.version ? `v${notice.version}` : 'HeySolvely';
+  const downloading = notice.status === 'downloading';
+  const ready = notice.status === 'ready';
+  const error = notice.status === 'error';
+  const installing = notice.status === 'installing';
+  const percent = Number.isFinite(notice.percent) ? notice.percent : null;
+
+  return (
+    <section className="desktop-update-notice" role="status" aria-live="polite">
+      <button className="desktop-update-dismiss" type="button" onClick={onDismiss} aria-label={t('Dismiss')}>×</button>
+      <span className={`desktop-update-indicator${error ? ' is-error' : ''}${ready ? ' is-ready' : ''}`} aria-hidden="true">
+        {ready ? '✓' : error ? '!' : <span />}
+      </span>
+      <div className="desktop-update-copy">
+        <strong>{t(downloading ? 'Downloading update' : ready ? 'Update ready' : error ? 'Update failed' : installing ? 'Installing update' : 'Update')}</strong>
+        <p>{downloading
+          ? t('Downloading {version}…', { version })
+          : ready
+            ? t('{version} is ready. Restart HeySolvely to finish installing.', { version })
+            : error
+              ? notice.message || t('The update could not be downloaded.')
+              : installing
+                ? t('Restarting HeySolvely to finish the update…')
+                : ''}</p>
+        {downloading && (
+          <div className={`desktop-update-progress${percent === null ? ' is-indeterminate' : ''}`}>
+            <span style={percent === null ? undefined : { width: `${percent}%` }} />
+          </div>
+        )}
+      </div>
+      {ready && <button className="desktop-update-action" type="button" onClick={onRestart}>{t('Restart to update')}</button>}
+      {error && <button className="desktop-update-action" type="button" onClick={onRetry}>{t('Try again')}</button>}
+    </section>
+  );
+}
 
 export default function App() {
+  const { t } = useAppLanguage();
   const authBypassEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_AUTH_BYPASS === 'true';
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
@@ -12,6 +53,34 @@ export default function App() {
   const [authHandoff, setAuthHandoff] = useState('idle');
   const [accountDeleted, setAccountDeleted] = useState(false);
   const [designPreviewEnabled, setDesignPreviewEnabled] = useState(authBypassEnabled);
+  const [updateNotice, setUpdateNotice] = useState(null);
+
+  useEffect(() => window.app?.updates?.onStatus?.((notice) => setUpdateNotice(notice)), []);
+
+  const handleUpdateRetry = async () => {
+    setUpdateNotice({ status: 'downloading', version: null, percent: null });
+    try {
+      const check = await window.app?.updates?.check?.();
+      if (check?.ready) {
+        setUpdateNotice({ status: 'ready', version: check.remoteVersion });
+        return;
+      }
+      if (!check?.ok || !check.available || !check.canInstall) {
+        throw new Error(check?.error || 'No downloadable update is available.');
+      }
+      const downloaded = await window.app?.updates?.download?.();
+      if (!downloaded?.ok) throw new Error(downloaded?.error || 'Could not download the update.');
+      setUpdateNotice({ status: 'ready', version: downloaded.version });
+    } catch (error) {
+      setUpdateNotice({ status: 'error', message: error?.message || 'The update could not be downloaded.' });
+    }
+  };
+
+  const handleUpdateRestart = async () => {
+    setUpdateNotice((notice) => ({ ...notice, status: 'installing' }));
+    const result = await window.app?.updates?.install?.();
+    if (!result?.ok) setUpdateNotice({ status: 'error', message: result?.error || 'Could not install the update.' });
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -210,7 +279,7 @@ export default function App() {
   }, [showingDashboard]);
 
   if (!showingDashboard) {
-    return (
+    return <>
       <Auth
         onContinueWithGoogle={handleSignIn}
         checking={!authReady}
@@ -218,7 +287,8 @@ export default function App() {
         handoffState={authHandoff}
         accountDeleted={accountDeleted}
       />
-    );
+      <UpdateNotice notice={updateNotice} onDismiss={() => setUpdateNotice(null)} onRetry={handleUpdateRetry} onRestart={handleUpdateRestart} t={t} />
+    </>;
   }
 
   return (
@@ -270,6 +340,7 @@ export default function App() {
           </button>
         </div>
       )}
+      <UpdateNotice notice={updateNotice} onDismiss={() => setUpdateNotice(null)} onRetry={handleUpdateRetry} onRestart={handleUpdateRestart} t={t} />
     </div>
   );
 }

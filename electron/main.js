@@ -184,6 +184,11 @@ const overlayRequestState = new Map();
 let pendingUpdateManifest = null;
 let downloadedUpdate = null;
 
+function sendUpdateStatus(status, detail = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('app:update-status', { status, ...detail });
+}
+
 function updateContext() {
   let executablePath = process.execPath;
   try {
@@ -203,19 +208,25 @@ function updateContext() {
 
 async function stageUpdateInBackground() {
   if (!app.isPackaged || process.platform !== 'win32' || downloadedUpdate) return;
+  let downloadStarted = false;
   try {
     const result = await checkForUpdates(updateContext());
     if (!result.ok || !result.available || !result.canInstall) return;
     pendingUpdateManifest = result.manifest;
+    downloadStarted = true;
+    sendUpdateStatus('downloading', { version: result.remoteVersion, percent: 0 });
     downloadedUpdate = await downloadUpdate({
       manifest: result.manifest,
       tempDirectory: app.getPath('temp'),
+      onProgress: (progress) => sendUpdateStatus('downloading', { version: result.remoteVersion, ...progress }),
     });
+    sendUpdateStatus('ready', { version: downloadedUpdate.version });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('app:update-ready', { version: downloadedUpdate.version });
     }
   } catch (error) {
     console.warn('[update] Background update check failed:', error?.message || error);
+    if (downloadStarted) sendUpdateStatus('error', { message: error?.message || 'The update could not be downloaded.' });
   }
 }
 
@@ -1395,13 +1406,17 @@ ipcMain.handle('app:update-download', async () => {
   }
 
   try {
+    sendUpdateStatus('downloading', { version: manifest.version, percent: 0 });
     downloadedUpdate = await downloadUpdate({
       manifest,
       tempDirectory: context.tempDirectory,
+      onProgress: (progress) => sendUpdateStatus('downloading', { version: manifest.version, ...progress }),
     });
+    sendUpdateStatus('ready', { version: downloadedUpdate.version });
     return downloadedUpdate;
   } catch (error) {
     downloadedUpdate = null;
+    sendUpdateStatus('error', { message: error?.message || 'Could not download the update.' });
     return {
       ok: false,
       error: error?.message || 'Could not download the update.',

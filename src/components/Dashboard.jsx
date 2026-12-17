@@ -386,6 +386,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
     };
   }, []);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
+  const [hasVerifiedProSubscription, setHasVerifiedProSubscription] = useState(false);
   const accountMetadata = userSession?.user?.user_metadata;
   const avatarUrl = [accountMetadata?.avatar_url, accountMetadata?.picture]
     .find((url) => typeof url === 'string' && url.startsWith('https://'));
@@ -770,8 +771,27 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    const request = window.app?.settings?.getProAccess?.();
+    if (!request) {
+      setHasVerifiedProSubscription(false);
+      return () => { active = false; };
+    }
+    request.then((value) => { if (active) setHasVerifiedProSubscription(value === true); })
+      .catch(() => { if (active) setHasVerifiedProSubscription(false); });
+    return () => { active = false; };
+  }, [userSession?.access_token]);
+
   const closeSettings = useCallback(() => setSettingsTab(null), []);
   const accountName = getAccountName(userSession?.user);
+  const metadataPlan = String(accountMetadata?.plan || accountMetadata?.subscription_plan || '').toLowerCase();
+  const metadataSubscriptionStatus = String(accountMetadata?.subscription_status || accountMetadata?.subscriptionStatus || '').toLowerCase();
+  const hasProSubscription = hasVerifiedProSubscription || (
+    ['active', 'trialing'].includes(metadataSubscriptionStatus)
+    && metadataPlan !== ''
+    && !['free', 'basic', 'none'].includes(metadataPlan)
+  );
   const profileAvatar = avatarUrl && avatarUrl !== failedAvatarUrl ? (
     <img src={avatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailedAvatarUrl(avatarUrl)} />
   ) : (
@@ -872,18 +892,12 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
                 onClick={() => setIsSidebarOpen((open) => !open)}
               >
                 {profileAvatar}
-                {!isSidebarOpen && (
-                  <span className="dashboard-sidebar-expand-hint" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M10.75 2.75H13.25C14.36 2.75 15.25 3.645 15.25 4.75V13.25C15.25 14.355 14.36 15.25 13.25 15.25H4.75C3.64 15.25 2.75 14.355 2.75 13.25V10.75" />
-                      <path d="M8.25 6.25V4.75C8.25 3.645 7.35 2.75 6.25 2.75H4.75C3.65 2.75 2.75 3.645 2.75 4.75V6.25C2.75 7.355 3.65 8.25 4.75 8.25H6.25C7.35 8.25 8.25 7.355 8.25 6.25Z" />
-                      <path d="M9.25 12.25H12.25V9.25M12.25 12.25L9.5 9.5" />
-                    </svg>
-                  </span>
-                )}
               </button>
               {isSidebarOpen && (
-                <span className="dashboard-sidebar-profile-name" title={accountName}>{accountName}</span>
+                <span className="dashboard-sidebar-profile-name" title={accountName}>
+                  {accountName}
+                  {hasProSubscription && <span className="dashboard-sidebar-pro-badge">Pro</span>}
+                </span>
               )}
             </div>
             <button

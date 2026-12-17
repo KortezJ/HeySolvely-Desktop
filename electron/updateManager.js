@@ -91,7 +91,7 @@ export async function checkForUpdates({
   }
 }
 
-export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = globalThis.fetch }) {
+export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = globalThis.fetch, onProgress }) {
   if (!manifest?.version) throw new Error('Check for updates before downloading.');
   if (typeof fetchImpl !== 'function') throw new Error('The update service is unavailable in this build.');
 
@@ -101,7 +101,28 @@ export async function downloadUpdate({ manifest, tempDirectory, fetchImpl = glob
   });
   if (!response.ok) throw new Error(`Update download failed (${response.status}).`);
 
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const totalBytes = Number(response.headers?.get?.('content-length')) || 0;
+  let bytes;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let receivedBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(Buffer.from(value));
+      receivedBytes += value.byteLength;
+      onProgress?.({
+        receivedBytes,
+        totalBytes,
+        percent: totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : null,
+      });
+    }
+    bytes = Buffer.concat(chunks);
+  } else {
+    bytes = Buffer.from(await response.arrayBuffer());
+    onProgress?.({ receivedBytes: bytes.length, totalBytes, percent: totalBytes > 0 ? 100 : null });
+  }
   if (bytes.length < MIN_EXECUTABLE_BYTES || bytes.subarray(0, 2).toString('ascii') !== 'MZ') {
     throw new Error('The downloaded update is not a valid Windows executable.');
   }

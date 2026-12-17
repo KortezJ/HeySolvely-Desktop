@@ -360,28 +360,28 @@
   object-fit: cover;
 }
 
-.dashboard-sidebar-expand-hint {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--middle-canvas-bg);
-  color: #f7f7f7;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.dashboard-sidebar-avatar:is(:hover, :focus-visible) .dashboard-sidebar-expand-hint {
-  opacity: 1;
-}
-
 .dashboard-sidebar-profile-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 500 var(--dashboard-heading-size)/1.25 var(--font-body);
   letter-spacing: -0.005em;
+}
+
+.dashboard-sidebar-pro-badge {
+  flex: none;
+  padding: 2px 5px;
+  border: 1px solid rgb(56 189 248 / 28%);
+  border-radius: 999px;
+  background: rgb(56 189 248 / 12%);
+  color: #8bd8ff;
+  font: 600 9px/1.2 var(--font-body);
+  letter-spacing: 0.02em;
 }
 
 @media (prefers-reduced-motion: no-preference) {
