@@ -123,7 +123,7 @@ export async function downloadUpdate({
   if (!manifest?.version) throw new Error('Check for updates before downloading.');
   if (typeof fetchImpl !== 'function') throw new Error('The update service is unavailable in this build.');
   const expectedSha256 = assetName === 'HeySolvely-Setup.exe'
-    ? (manifest.installerSha256 || manifest.sha256)
+    ? manifest.installerSha256
     : (manifest.portableSha256 || manifest.sha256);
   if (assetName === 'HeySolvely-Setup.exe' && !expectedSha256) {
     throw new Error('This release is missing its installer checksum. Download the installer manually.');
