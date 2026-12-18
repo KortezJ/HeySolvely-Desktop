@@ -1060,12 +1060,23 @@ export default function SettingsPane({
       if (result.available) {
         if (!result.canInstall) {
           setUpdateState('unavailable');
-          setUpdateStatus(`Update available · v${result.remoteVersion}`);
-          setUpdateDetail('A packaged Windows build is required to install this update.');
+          if (result.platform === 'darwin' || window.app?.platform === 'darwin') {
+            setUpdateStatus('No Mac update in this release');
+            setUpdateDetail('A matching macOS build is not available in the shared release yet.');
+          } else {
+            setUpdateStatus(`Update available · v${result.remoteVersion}`);
+            setUpdateDetail('Install the packaged Windows app to apply this update.');
+          }
         } else {
-          setUpdateState('available');
-          setUpdateStatus(`Download v${result.remoteVersion}`);
-          setUpdateDetail(`A newer version is ready. You are using v${result.currentVersion}.`);
+          if (result.platform === 'darwin' || window.app?.platform === 'darwin') {
+            setUpdateState('downloading');
+            setUpdateStatus('Downloading…');
+            setUpdateDetail(`v${result.remoteVersion} is downloading in the background. You can restart when it is ready.`);
+          } else {
+            setUpdateState('available');
+            setUpdateStatus(`Download v${result.remoteVersion}`);
+            setUpdateDetail(`A newer version is ready. You are using v${result.currentVersion}.`);
+          }
         }
         return;
       }
@@ -1342,7 +1353,9 @@ export default function SettingsPane({
                   ? <span className="is-error">{autoLaunchError}</span>
                   : autoLaunchSupported
                     ? 'Start HeySolvely when you sign in to Windows.'
-                    : 'Available in the installed Windows app.'}
+                    : window.app?.platform === 'darwin'
+                      ? 'Not available on macOS yet.'
+                      : 'Available in the installed Windows app.'}
               >
                 <button
                   type="button"

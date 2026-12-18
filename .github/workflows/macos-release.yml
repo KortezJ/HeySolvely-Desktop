@@ -103,6 +103,15 @@ jobs:
       - name: Verify macOS artifacts
         run: npm run verify:mac
 
+      - name: Verify macOS update metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s release/latest-mac.yml ]]; then
+            echo 'electron-builder did not produce latest-mac.yml. The macOS updater cannot be published.' >&2
+            exit 1
+          fi
+
       - name: Verify signature, Gatekeeper approval, and notarization ticket
         shell: bash
         run: |
@@ -140,30 +149,75 @@ jobs:
           path: |
             release/HeySolvely-${{ env.APP_VERSION }}-universal.dmg
             release/HeySolvely-${{ env.APP_VERSION }}-universal.zip
+            release/latest-mac.yml
+            release/*.blockmap
 
       - name: Add Mac assets to the versioned GitHub release
         if: github.event_name == 'workflow_run'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           tag="v$APP_VERSION"
+          update_assets=(release/latest-mac.yml)
+          while IFS= read -r blockmap; do
+            update_assets+=("$blockmap")
+          done < <(find release -maxdepth 1 -type f -name '*.blockmap' -print)
           gh release upload "$tag" \
             "release/HeySolvely-$APP_VERSION-universal.dmg" \
             "release/HeySolvely-$APP_VERSION-universal.zip" \
+            "${update_assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
-      - name: Add Mac assets to the rolling latest release
-        if: github.event_name == 'workflow_run'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release upload latest \
-            "release/HeySolvely-$APP_VERSION-universal.dmg" \
-            "release/HeySolvely-$APP_VERSION-universal.zip" \
+          latest_dir="release/shared-latest"
+          mkdir -p "$latest_dir"
+          gh release download "$tag" \
             --repo "$GITHUB_REPOSITORY" \
-            --clobber
+            --dir "$latest_dir" \
+            --pattern "HeySolvely-$APP_VERSION.exe" \
+            --pattern "HeySolvely-Setup-$APP_VERSION.exe" \
+            --pattern "HeySolvely-$APP_VERSION-universal.dmg" \
+            --pattern "HeySolvely-$APP_VERSION-universal.zip" \
+            --pattern latest-mac.yml \
+            --pattern '*.blockmap' \
+            --pattern latest.json
+          cp "release/HeySolvely-$APP_VERSION-universal.dmg" "$latest_dir/HeySolvely-macOS.dmg"
+          cp "release/HeySolvely-$APP_VERSION-universal.zip" "$latest_dir/HeySolvely-macOS.zip"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$latest_dir/patch-notes.md"
+          latest_assets=(
+            "$latest_dir/HeySolvely-$APP_VERSION.exe"
+            "$latest_dir/HeySolvely-Setup-$APP_VERSION.exe"
+            "$latest_dir/HeySolvely-macOS.dmg"
+            "$latest_dir/HeySolvely-macOS.zip"
+            "$latest_dir/HeySolvely-$APP_VERSION-universal.dmg"
+            "$latest_dir/HeySolvely-$APP_VERSION-universal.zip"
+            "$latest_dir/latest-mac.yml"
+            "$latest_dir/latest.json"
+          )
+          for blockmap in "$latest_dir"/*.blockmap; do
+            [[ -f "$blockmap" ]] && latest_assets+=("$blockmap")
+          done
+
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$RELEASE_SHA" -F force=true
+            gh release upload latest "${latest_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            gh release edit latest \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "HeySolvely v$APP_VERSION" \
+              --notes-file "$latest_dir/patch-notes.md" \
+              --draft=false \
+              --latest=false
+          else
+            gh release create latest "${latest_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "HeySolvely v$APP_VERSION" \
+              --notes-file "$latest_dir/patch-notes.md" \
+              --target "$RELEASE_SHA" \
+              --latest=false
+          fi

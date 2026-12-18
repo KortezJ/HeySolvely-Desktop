@@ -99,6 +99,7 @@ export async function checkForUpdates({
       ok: true,
       available,
       canInstall: Boolean(isPackaged && platform === 'win32'),
+      platform,
       currentVersion: String(currentVersion || '0.0.0'),
       remoteVersion: manifest.version,
       manifest,
@@ -274,15 +275,34 @@ if (-not (Test-Path -LiteralPath $source)) {
 $workingDirectory = Split-Path -Parent $source
 if ($isInstaller) {
   try {
-    if ($status) { $status.Text = 'Starting the HeySolvely installer…'; [System.Windows.Forms.Application]::DoEvents() }
-    $started = Start-Process -FilePath $source -ArgumentList '/S' -WorkingDirectory $workingDirectory -PassThru
-    if ($null -eq $started) { throw 'The installer process did not start.' }
-    Write-UpdateLog "Installer started with PID $($started.Id)."
+    if ($status) { $status.Text = 'Installing the HeySolvely update…'; [System.Windows.Forms.Application]::DoEvents() }
+    $installerProcess = Start-Process -FilePath $source -ArgumentList '/S' -WorkingDirectory $workingDirectory -PassThru -Wait
+    if ($null -eq $installerProcess) { throw 'The installer process did not start.' }
+    Write-UpdateLog "Installer finished with exit code $($installerProcess.ExitCode)."
+    if ($installerProcess.ExitCode -ne 0) { throw "The installer exited with code $($installerProcess.ExitCode)." }
+    if (-not (Test-Path -LiteralPath $target)) { throw 'The installed HeySolvely executable was not found after setup.' }
+    if ($status) { $status.Text = 'Starting HeySolvely…'; [System.Windows.Forms.Application]::DoEvents() }
+    $processName = [System.IO.Path]::GetFileNameWithoutExtension($target)
+    $appProcess = Get-Process -Name $processName -ErrorAction SilentlyContinue |
+      Where-Object {
+        try { [System.String]::Equals([System.IO.Path]::GetFullPath($_.Path), [System.IO.Path]::GetFullPath($target), [System.StringComparison]::OrdinalIgnoreCase) }
+        catch { $false }
+      } |
+      Select-Object -First 1
+    if ($null -eq $appProcess) {
+      $appProcess = Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -PassThru
+    }
+    if ($null -eq $appProcess) { throw 'The updated app process did not start.' }
+    Start-Sleep -Milliseconds 1200
+    if ($null -eq (Get-Process -Id $appProcess.Id -ErrorAction SilentlyContinue)) {
+      throw 'The updated app closed immediately after launch.'
+    }
+    Write-UpdateLog "Updated app started after installer with PID $($appProcess.Id)."
     if ($form) { $form.Close() }
     exit 0
   } catch {
-    Write-UpdateLog "Installer launch failed: $($_.Exception.Message)"
-    if ($status) { $status.Text = 'Could not start the installer. Please download the latest app.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 6 }
+    Write-UpdateLog "Installer update failed: $($_.Exception.Message)"
+    if ($status) { $status.Text = 'The update could not restart HeySolvely. Open it from the Start menu.'; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 8 }
     exit 5
   }
 }

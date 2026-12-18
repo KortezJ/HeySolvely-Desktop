@@ -60,6 +60,7 @@ const {
   systemPreferences,
   Tray,
 } = require('electron');
+const { autoUpdater } = require('electron-updater');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -215,10 +216,83 @@ function splitSessionTitle(answer) {
 const overlayRequestState = new Map();
 let pendingUpdateManifest = null;
 let downloadedUpdate = null;
+let macUpdateInfo = null;
+let macUpdateDownloaded = false;
+let macUpdateDownloadStarted = false;
+let macUpdateCheckPromise = null;
 
 function sendUpdateStatus(status, detail = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('app:update-status', { status, ...detail });
+}
+
+function isPackagedMacBuild() {
+  return app.isPackaged && process.platform === 'darwin';
+}
+
+function configureMacAutoUpdater() {
+  if (!isPackagedMacBuild()) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.allowDowngrade = false;
+
+  autoUpdater.on('update-available', (info) => {
+    macUpdateInfo = info;
+    macUpdateDownloaded = false;
+    macUpdateDownloadStarted = true;
+    sendUpdateStatus('downloading', { version: info?.version || null, percent: 0 });
+  });
+  autoUpdater.on('update-not-available', () => {
+    macUpdateInfo = null;
+    macUpdateDownloaded = false;
+    macUpdateDownloadStarted = false;
+  });
+  autoUpdater.on('download-progress', (progress) => {
+    sendUpdateStatus('downloading', {
+      version: macUpdateInfo?.version || null,
+      percent: Number.isFinite(progress?.percent) ? Math.round(progress.percent) : null,
+    });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    macUpdateInfo = info || macUpdateInfo;
+    macUpdateDownloaded = true;
+    const version = macUpdateInfo?.version || null;
+    sendUpdateStatus('ready', { version });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:update-ready', { version });
+    }
+  });
+  autoUpdater.on('error', (error) => {
+    macUpdateDownloadStarted = false;
+    console.warn('[update] macOS updater failed:', error?.message || error);
+    sendUpdateStatus('error', { message: error?.message || 'The macOS update could not be downloaded.' });
+  });
+}
+
+function checkMacAutoUpdate() {
+  if (!isPackagedMacBuild()) return Promise.resolve(null);
+  if (macUpdateDownloaded || macUpdateDownloadStarted) {
+    return Promise.resolve({
+      isUpdateAvailable: true,
+      updateInfo: macUpdateInfo,
+    });
+  }
+  if (macUpdateCheckPromise) return macUpdateCheckPromise;
+
+  const check = autoUpdater.checkForUpdates();
+  macUpdateCheckPromise = Promise.resolve(check)
+    .then((result) => {
+      macUpdateInfo = result?.updateInfo || macUpdateInfo;
+      if (result?.isUpdateAvailable) macUpdateDownloadStarted = true;
+      return result;
+    })
+    .finally(() => {
+      const activeCheck = macUpdateCheckPromise;
+      setTimeout(() => {
+        if (macUpdateCheckPromise === activeCheck) macUpdateCheckPromise = null;
+      }, 30_000).unref?.();
+    });
+  return macUpdateCheckPromise;
 }
 
 function updateContext() {
@@ -1427,6 +1501,26 @@ ipcMain.handle('app:restart', () => restart());
 ipcMain.handle('app:get-version', () => app.getVersion());
 
 ipcMain.handle('app:update-check', async () => {
+  if (isPackagedMacBuild()) {
+    try {
+      const result = await checkMacAutoUpdate();
+      const info = result?.updateInfo || macUpdateInfo;
+      const remoteVersion = info?.version || null;
+      const available = Boolean(remoteVersion && compareVersions(remoteVersion, app.getVersion()) > 0);
+      return {
+        ok: true,
+        available,
+        ready: macUpdateDownloaded,
+        canInstall: available || macUpdateDownloaded,
+        platform: 'darwin',
+        currentVersion: app.getVersion(),
+        remoteVersion,
+      };
+    } catch (error) {
+      return { ok: false, available: false, platform: 'darwin', error: error?.message || 'Could not check for macOS updates.' };
+    }
+  }
+
   if (downloadedUpdate) {
     return {
       ok: true,
@@ -1445,6 +1539,21 @@ ipcMain.handle('app:update-check', async () => {
 });
 
 ipcMain.handle('app:update-download', async () => {
+  if (isPackagedMacBuild()) {
+    try {
+      const check = await checkMacAutoUpdate();
+      const info = check?.updateInfo || macUpdateInfo;
+      const version = info?.version || macUpdateInfo?.version || null;
+      if (!version || compareVersions(version, app.getVersion()) <= 0) {
+        return { ok: false, error: 'No macOS update is available.' };
+      }
+      if (!macUpdateDownloaded) await autoUpdater.downloadUpdate();
+      return { ok: true, status: macUpdateDownloaded ? 'ready' : 'downloading', version };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Could not download the macOS update.' };
+    }
+  }
+
   if (downloadedUpdate) return downloadedUpdate;
   let manifest = pendingUpdateManifest;
   if (!manifest) {
@@ -1486,6 +1595,12 @@ ipcMain.handle('app:update-download', async () => {
 });
 
 ipcMain.handle('app:update-install', () => {
+  if (isPackagedMacBuild()) {
+    if (!macUpdateDownloaded) return { ok: false, error: 'The macOS update is still downloading.' };
+    setTimeout(() => autoUpdater.quitAndInstall(), 120);
+    return { ok: true, status: 'restarting' };
+  }
+
   const context = updateContext();
   const result = installUpdate({
     downloadedPath: downloadedUpdate?.path,
@@ -1799,6 +1914,14 @@ function registerAuthIpc() {
 
   ipcMain.handle('settings:check-for-updates', async () => {
     try {
+      if (isPackagedMacBuild()) {
+        const result = await checkMacAutoUpdate();
+        const info = result?.updateInfo || macUpdateInfo;
+        const version = info?.version || null;
+        const comparison = version ? compareVersions(version, app.getVersion()) : null;
+        if (comparison === null) return { status: 'unavailable', platform: 'darwin' };
+        return { status: comparison > 0 ? 'available' : 'current', version, platform: 'darwin' };
+      }
       const response = await net.fetch('https://api.github.com/repos/KortezJ/HeySolvely-Desktop/releases/tags/latest', {
         headers: { Accept: 'application/vnd.github+json' },
         signal: AbortSignal.timeout(10000),
@@ -2661,6 +2784,7 @@ function registerDisplayMediaHandler() {
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
+  configureMacAutoUpdater();
   registerDesktopAuthProtocols();
   registerDisplayMediaHandler();
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => permission === 'media');
@@ -2683,7 +2807,10 @@ app.whenReady().then(() => {
     // Download updates quietly after the first window is ready. The user only
     // needs to restart from Settings; they never need to visit a download page.
     setTimeout(() => {
-      void stageUpdateInBackground();
+      if (isPackagedMacBuild()) void checkMacAutoUpdate().catch((error) => {
+        console.warn('[update] Could not check for macOS updates:', error?.message || error);
+      });
+      else void stageUpdateInBackground();
     }, 10_000);
   });
 

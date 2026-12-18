@@ -144,7 +144,7 @@ jobs:
             echo "Commit: $GITHUB_SHA"
           } > release/patch-notes.md
 
-      - name: Publish versioned release
+      - name: Stage Windows build as a draft release
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
@@ -152,29 +152,27 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$APP_VERSION"
-          if git show-ref --verify --quiet "refs/tags/$tag"; then
-            if [[ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
-              echo "Version $tag already belongs to another commit. Bump package.json before releasing."
-              exit 1
-            fi
-          fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists."
+            is_draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [[ "$is_draft" == "true" ]]; then
+              gh release upload "$tag" \
+                "release/HeySolvely-$APP_VERSION.exe" \
+                "release/HeySolvely-Setup-$APP_VERSION.exe" \
+                release/latest.json \
+                --repo "$GITHUB_REPOSITORY" \
+                --clobber
+            else
+              echo "Release $tag is already published; this build will not replace it or move the shared update channel. Bump package.json for a new release."
+            fi
           else
-            gh release create "$tag" "release/HeySolvely-$APP_VERSION.exe" "release/HeySolvely-Setup-$APP_VERSION.exe" --repo "$GITHUB_REPOSITORY" --title "HeySolvely $tag" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest=false
-          fi
-
-      - name: Update rolling latest release
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
-            gh release upload latest release/HeySolvely.exe release/HeySolvely-Setup.exe release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit latest --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --latest
-          else
-            gh release create latest release/HeySolvely.exe release/HeySolvely-Setup.exe release/latest.json --repo "$GITHUB_REPOSITORY" --title "HeySolvely v$APP_VERSION" --notes-file release/patch-notes.md --target "$GITHUB_SHA" --latest
+            gh release create "$tag" \
+              "release/HeySolvely-$APP_VERSION.exe" \
+              "release/HeySolvely-Setup-$APP_VERSION.exe" \
+              release/latest.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "HeySolvely $tag" \
+              --notes-file release/patch-notes.md \
+              --target "$GITHUB_SHA" \
+              --draft \
+              --latest=false
           fi

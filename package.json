@@ -1,5 +1,5 @@
 {
-  "version": "1.0.17",
+  "version": "1.0.18",
   "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",
@@ -21,6 +21,7 @@
     "@fontsource/inter": "5.3.0",
     "@fontsource/open-runde": "5.3.0",
     "@supabase/supabase-js": "^2.108.2",
+    "electron-updater": "^6.8.9",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
@@ -39,6 +40,12 @@
   "build": {
     "appId": "com.heysolvely.desktop",
     "asar": true,
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/KortezJ/HeySolvely-Desktop/releases/download/latest/"
+      }
+    ],
     "directories": {
       "output": "release"
     },
