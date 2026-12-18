@@ -181,6 +181,20 @@ const AUTO_SCAN_MIN_REQUEST_GAP_MS = 5_000;
 const AUTO_SCAN_MAX_REQUESTS_PER_HOUR = 60;
 const MAX_ASSISTANT_TEXT_CHARS = 250_000;
 const MAX_ASSISTANT_IMAGE_CHARS = 12_000_000;
+const DEFAULT_ASSISTANT_SESSION_TITLE = 'New session';
+const ASSISTANT_SESSION_TITLE_MAX_CHARS = 72;
+
+function deriveAssistantSessionTitle(rawText) {
+  const normalized = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return null;
+  const cleaned = normalized
+    .replace(/^(?:please\s+|can you\s+|could you\s+|help me\s+(?:to\s+)?)/i, '')
+    .trim() || normalized;
+  const sentenceEnd = cleaned.search(/[.!?](?:\s|$)/);
+  const title = sentenceEnd >= 0 ? cleaned.slice(0, sentenceEnd + 1).trim() : cleaned;
+  if (title.length <= ASSISTANT_SESSION_TITLE_MAX_CHARS) return title;
+  return `${title.slice(0, ASSISTANT_SESSION_TITLE_MAX_CHARS - 1).trimEnd()}…`;
+}
 
 const overlayRequestState = new Map();
 let pendingUpdateManifest = null;
@@ -726,6 +740,12 @@ function isAssistantWindow(sender) {
 function ensureAssistantSession(options = {}) {
   const current = assistantSnapshot();
   if (['active', 'capturing', 'thinking', 'responding', 'paused'].includes(current.status)) {
+    const requestedTitle = typeof options.title === 'string' ? options.title.trim().slice(0, 200) : '';
+    if (requestedTitle && (!current.title || current.title === DEFAULT_ASSISTANT_SESSION_TITLE)) {
+      const titled = assistantSessionManager.patch({ title: requestedTitle });
+      broadcastAssistantState();
+      return titled;
+    }
     broadcastAssistantState();
     return current;
   }
@@ -2295,6 +2315,7 @@ function registerOverlayIpc() {
     )) {
       return { ok: false, error: 'The captured screen image is too large.', message: 'The captured screen image is too large.', requestId };
     }
+    const sessionTitle = deriveAssistantSessionTitle(text);
 
     // Local preview mode intentionally never calls Supabase or an AI provider.
     // It exists only for visual and interaction work and is unavailable in a
@@ -2303,6 +2324,7 @@ function registerOverlayIpc() {
       ensureAssistantSession({
         clientSessionId: typeof request.clientSessionId === 'string' ? request.clientSessionId : null,
         sessionId: typeof request.sessionId === 'string' ? request.sessionId : null,
+        title: sessionTitle,
       });
       assistantSessionManager.recordUsage('aiRequests');
       if (assistantSnapshot().status === 'active') transitionAssistant('thinking');
@@ -2340,6 +2362,7 @@ function registerOverlayIpc() {
     ensureAssistantSession({
       clientSessionId: typeof request.clientSessionId === 'string' ? request.clientSessionId : null,
       sessionId: typeof request.sessionId === 'string' ? request.sessionId : null,
+      title: sessionTitle,
     });
     assistantSessionManager.recordUsage('aiRequests');
     if (assistantSnapshot().status === 'active') transitionAssistant('thinking');
