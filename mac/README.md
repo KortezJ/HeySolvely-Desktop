@@ -23,6 +23,11 @@ release/HeySolvely-<version>-universal.dmg
 release/HeySolvely-<version>-universal.zip
 ```
 
+When a Windows release completes on `main`, the macOS workflow rebuilds this
+same commit and adds both Mac files to the matching versioned release and the
+rolling `latest` release. That keeps the Windows and Mac downloads together on
+GitHub without committing large installers to the source tree.
+
 ## First launch
 
 The current build is intentionally unsigned while Apple Developer signing is

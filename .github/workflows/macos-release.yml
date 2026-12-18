@@ -4,14 +4,21 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
       - macos-dashboard
+  workflow_run:
+    workflows:
+      - Windows release
+    types:
+      - completed
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: macos-latest
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -25,6 +32,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -66,3 +75,30 @@ jobs:
           path: |
             release/HeySolvely-${{ env.APP_VERSION }}-universal.dmg
             release/HeySolvely-${{ env.APP_VERSION }}-universal.zip
+
+      - name: Add Mac assets to the versioned GitHub release
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$APP_VERSION"
+          gh release upload "$tag" \
+            "release/HeySolvely-$APP_VERSION-universal.dmg" \
+            "release/HeySolvely-$APP_VERSION-universal.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+      - name: Add Mac assets to the rolling latest release
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload latest \
+            "release/HeySolvely-$APP_VERSION-universal.dmg" \
+            "release/HeySolvely-$APP_VERSION-universal.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
