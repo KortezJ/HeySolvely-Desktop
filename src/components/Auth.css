@@ -54,7 +54,7 @@
 }
 
 .welcome-language-icon select {
-  max-width: min(155px, 32vw);
+  max-width: min(240px, calc(100vw - 140px));
   min-height: 26px;
   padding-inline: 8px;
   border: 1px solid rgba(25, 25, 29, 0.12);
@@ -126,6 +126,14 @@
   line-height: 1.18;
   letter-spacing: -0.025em;
   text-wrap: balance;
+}
+
+.welcome-brand-mark {
+  display: block;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 12px;
+  object-fit: contain;
 }
 
 .welcome-intro {

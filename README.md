@@ -8,15 +8,15 @@ The Windows desktop app and study overlay for HeySolvely. The official website i
 2. Run `npm install`.
 3. Run `npm run dev`.
 
-`npm run dev` is the local preview workflow. It opens the dashboard without
-authentication, lets the Start Solvely button open the overlay, and returns a
-simulated assistant response so visual work does not use API credits. It also
-uses a separate Electron profile, so the local preview and downloaded
-production app can run side-by-side without sharing settings or auth state.
-Dashboard changes hot-reload, and overlay changes are rebuilt and reloaded
-automatically while the local overlay is open.
-The bypass is injected only into the Vite/Electron development process;
-packaged builds reject it and still require the normal website sign-in handoff.
+`npm run dev` uses the configured Supabase and AI APIs and requires the normal
+desktop sign-in. It uses a separate Electron profile, so the local app and the
+installed production app can run side-by-side without sharing settings or auth
+state. Dashboard changes hot-reload, and overlay changes are rebuilt and
+reloaded automatically while the local overlay is open.
+
+For UI-only work without API requests, explicitly set `ELECTRON_LOCAL_PREVIEW=1`
+before running `npm run dev`. Packaged builds always require the normal website
+sign-in handoff and reject preview flags.
 
 When a change is ready for production, run the tests and production build,
 commit the change, and push `main`. The Windows release workflow publishes the

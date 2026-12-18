@@ -4,9 +4,12 @@ const REQUEST_TIMEOUT_MS = 60_000;
 function userMessage(status, code) {
   if (status === 401) return 'Your HeySolvely session expired. Sign in again.';
   if (status === 402 || code === 'free_usage_limit') return 'You have used your free assistant requests. Upgrade to Pro to continue.';
-  if (status === 429) return 'HeySolvely reached the account usage limit. Wait a little and try again.';
+  if (status === 429 || code === 'provider_rate_limit') return 'The AI service is busy right now. Please wait a moment and try again.';
   if (status === 413 || code === 'image_too_large') return 'The captured screen image is too large. Try again with a smaller screen area.';
-  if (status === 503 || code === 'billing_unavailable') return 'HeySolvely is temporarily unavailable. Please try again shortly.';
+  if (status === 503 || code === 'billing_unavailable' || code === 'assistant_unavailable') return 'HeySolvely is temporarily unavailable. Please try again shortly.';
+  if (code === 'provider_error') return 'The AI service could not process that request. Please try again shortly.';
+  if (code === 'empty_provider_response' || code === 'empty_response') return 'The AI service returned an empty response. Please try again.';
+  if (code === 'invalid_request' || code === 'invalid_image' || code === 'request_too_large') return 'The request could not be sent. Try again, or capture a smaller screen area.';
   if (status === 499 || code === 'cancelled') return 'The AI request was cancelled.';
   return 'HeySolvely could not complete that request. Please try again.';
 }

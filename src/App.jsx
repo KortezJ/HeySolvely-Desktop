@@ -5,6 +5,8 @@ import './components/UpdateNotice.css';
 import { DESKTOP_AUTH_STORAGE_KEY, supabase, supabasePublishableKey, supabaseUrl } from './lib/supabase.js';
 import { useAppLanguage } from '../shared/AppLanguageProvider.jsx';
 
+const BILLING_WEB_ORIGIN = String(import.meta.env.VITE_BILLING_WEB_URL || 'https://www.heysolvely.com').replace(/\/+$/, '');
+
 function UpdateNotice({ notice, onDismiss, onRetry, onRestart, t }) {
   if (!notice) return null;
   const version = notice.version ? `v${notice.version}` : 'HeySolvely';
@@ -202,6 +204,31 @@ export default function App() {
     setStarting(true);
     setStartError('');
     try {
+      if (session?.user && supabase) {
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('free_ai_uses')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        if (error) throw error;
+
+        if (profile?.free_ai_uses >= 5) {
+          const response = await fetch(`${BILLING_WEB_ORIGIN}/api/pass-status`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!response.ok) throw new Error('Could not verify your subscription. Please try again.');
+          const { pass } = await response.json();
+          const plan = String(pass?.plan || pass?.tier || '').toLowerCase();
+          const hasPro = pass?.status === 'active' && plan !== '' && !['free', 'basic'].includes(plan);
+          if (!hasPro) {
+            const opened = await window.app?.openExternal?.(`${BILLING_WEB_ORIGIN}/pricing`);
+            if (!opened) throw new Error('Could not open the pricing page. Please try again.');
+            return { ok: true, redirectedToPricing: true };
+          }
+        }
+      }
       // Use the persisted setting from the main process instead of forcing
       // the overlay back into stealth mode every time it opens.
       const openOverlay = window.app?.overlay?.open;

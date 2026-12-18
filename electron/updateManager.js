@@ -62,6 +62,9 @@ export function normalizeManifest(value) {
     version,
     commit: typeof value.commit === 'string' ? value.commit : null,
     sha256,
+    installerSha256: typeof value.installerSha256 === 'string' && /^[a-f0-9]{64}$/i.test(value.installerSha256)
+      ? value.installerSha256.toLowerCase()
+      : null,
     asset: 'HeySolvely.exe',
   };
 }
@@ -115,6 +118,10 @@ export async function downloadUpdate({
 }) {
   if (!manifest?.version) throw new Error('Check for updates before downloading.');
   if (typeof fetchImpl !== 'function') throw new Error('The update service is unavailable in this build.');
+  const expectedSha256 = assetName === 'HeySolvely-Setup.exe' ? manifest.installerSha256 : manifest.sha256;
+  if (assetName === 'HeySolvely-Setup.exe' && !expectedSha256) {
+    throw new Error('This release is missing its installer checksum. Download the installer manually.');
+  }
 
   const response = await fetchImpl(assetUrl, {
     cache: 'no-store',
@@ -149,7 +156,7 @@ export async function downloadUpdate({
   }
 
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
-  if (manifest.sha256 && sha256 !== manifest.sha256) {
+  if (expectedSha256 && sha256 !== expectedSha256) {
     throw new Error('The downloaded update failed its integrity check.');
   }
 

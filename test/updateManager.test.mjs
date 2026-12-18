@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   checkForUpdates,
   compareVersions,
+  downloadUpdate,
   normalizeManifest,
   resolveUpdateTargetPath,
 } from '../electron/updateManager.js';
+
+test('installer download verifies the installer checksum independently of the portable checksum', async (t) => {
+  const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'solvely-update-test-'));
+  t.after(() => fs.rm(tempDirectory, { recursive: true, force: true }));
+  const bytes = Buffer.alloc(1_000_000);
+  bytes.write('MZ');
+  const manifest = { version: '1.0.16', sha256: 'a'.repeat(64), installerSha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+  const options = { manifest, tempDirectory, assetName: 'HeySolvely-Setup.exe', fetchImpl: async () => new Response(bytes) };
+  assert.equal((await downloadUpdate(options)).ok, true);
+  await assert.rejects(downloadUpdate({ ...options, manifest: { ...manifest, installerSha256: 'b'.repeat(64) } }), /integrity check/);
+  await assert.rejects(downloadUpdate({ ...options, manifest: { ...manifest, installerSha256: null } }), /missing its installer checksum/);
+});
 
 test('portable Windows updates replace the original launcher instead of the temporary Electron executable', () => {
   const portableExecutableFile = 'C:\\Users\\Student\\Downloads\\HeySolvely.exe';
@@ -37,6 +54,7 @@ test('update manifest normalizes and preserves integrity metadata', () => {
     commit: 'abc123',
     asset: 'unexpected.exe',
     sha256: 'A'.repeat(64),
+    installerSha256: 'B'.repeat(64),
   });
 
   assert.deepEqual(manifest, {
@@ -44,6 +62,7 @@ test('update manifest normalizes and preserves integrity metadata', () => {
     commit: 'abc123',
     asset: 'HeySolvely.exe',
     sha256: 'a'.repeat(64),
+    installerSha256: 'b'.repeat(64),
   });
 });
 

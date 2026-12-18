@@ -932,6 +932,14 @@
   line-height: 1.2;
 }
 
+.canvas-brand-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
 .canvas-toggle-pill {
   box-sizing: border-box;
   display: inline-flex;
@@ -1112,6 +1120,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
+  padding-inline-start: 24px;
   margin: 0 -12px;
   border-radius: 8px;
   cursor: pointer;

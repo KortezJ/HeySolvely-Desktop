@@ -1755,7 +1755,7 @@ const Overlay: React.FC = () => {
           const durationStr = `${minutes}:${seconds.toString().padStart(2, '0')}`;
 
           const firstUserChatTurn = overlayChat.find((t) => t.role === 'user')?.content;
-          const title = deriveOverlaySessionTitle({
+          const title = sessionSnapshot?.title && sessionSnapshot.title !== 'New session' ? sessionSnapshot.title : deriveOverlaySessionTitle({
             hasTranscript,
             transcript: fullTranscript,
             summary: null,
@@ -1908,11 +1908,22 @@ const Overlay: React.FC = () => {
             screenIndex: selectedScreen,
             excludeOverlay: true,
           });
-          if (raw && typeof raw === 'string') {
-            imageBase64 = raw;
+          if (raw && typeof raw === 'object' && raw.ok === false) {
+            setMessages((prev) => [...prev, { sender: 'system', text: raw.message || 'HeySolvely could not capture your screen. Check your screen recording permission and try again.' }]);
+            return { ok: false, error: true, screenCapture: true };
           }
+          if (typeof raw !== 'string' || !raw) {
+            setMessages((prev) => [...prev, { sender: 'system', text: 'HeySolvely could not capture your screen. Check your screen recording permission and try again.' }]);
+            return { ok: false, error: true, screenCapture: true };
+          }
+          imageBase64 = raw;
         } catch (capErr) {
           console.error("❌ [Capture] Failed:", capErr);
+          setMessages((prev) => [...prev, {
+            sender: 'system',
+            text: (capErr as any)?.message || 'HeySolvely could not capture your screen. Check your screen recording permission and try again.',
+          }]);
+          return { ok: false, error: true, screenCapture: true };
         }
       }
 
@@ -1940,9 +1951,19 @@ const Overlay: React.FC = () => {
         ok: boolean;
         answer?: string;
         message?: string;
+        code?: string;
+        status?: number;
         requestId?: string;
         usage?: { freeUsesRemaining?: number | null; successfulScan?: boolean; usefulAnswer?: boolean };
       } | undefined;
+
+      if (!result?.ok && (result?.code === 'free_usage_limit' || result?.status === 402)) {
+        setFreeChatCount(5);
+        setPaywallType('limit');
+        setShowPaywall(true);
+        setIsAutoScanEnabled(false);
+        return { ok: false, limit: true };
+      }
 
       if (autoScan && !result?.ok) {
         setIsAutoScanEnabled(false);
@@ -1983,7 +2004,7 @@ const Overlay: React.FC = () => {
       const fallbackMsg = result?.message
         || (hasPremium
           ? '❌ No response from HeySolvely. Please try again or check your connection.'
-          : '❌ Free assistant limit reached (5/5 total). Upgrade to Pro for higher usage limits.');
+          : '❌ Free assistant limit reached (5/5 total). Upgrade to Pro for unlimited access.');
 
       if (!isNoNewQuestion) {
         const finalAiText = isNoQuestionDetected ? 'No question detected on screen.' : (response || fallbackMsg);
@@ -2111,6 +2132,14 @@ const Overlay: React.FC = () => {
           screenIndex: selectedScreen,
           excludeOverlay: true,
         });
+        if (raw && typeof raw === 'object' && raw.ok === false) {
+          setIsAutoScanEnabled(false);
+          setMessages((prev) => [...prev, {
+            sender: 'system',
+            text: raw.message || 'HeySolvely could not capture your screen. Check your screen recording permission and try again.',
+          }]);
+          return;
+        }
         if (cancelled || typeof raw !== 'string' || !raw) return;
 
         const scanFingerprint = fingerprintScreenImage(raw);
@@ -2343,8 +2372,15 @@ const Overlay: React.FC = () => {
 
   const getPaywallButtonStyles = () => {
     return {
-      ...getSendButtonStyles(),
+      ...chatSendButtonStyles,
+      // Keep these tokens local so the same send-button colors resolve in both tabs.
+      ...({
+        '--chat-blue-top': '#2d9fe8',
+        '--chat-blue-bottom': '#1689d2',
+        '--chat-blue-highlight': '#60b9f4',
+      } as React.CSSProperties),
       borderRadius: '9999px',
+      minHeight: '42px',
       padding: '10px 24px',
       fontSize: '15px',
       fontWeight: 600,
@@ -2356,8 +2392,6 @@ const Overlay: React.FC = () => {
       gap: '8px',
       transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
       outline: 'none',
-      border: '1px solid rgba(255, 255, 255, 0.2)',
-      borderTop: '1px solid rgba(255, 255, 255, 0.35)',
     };
   };
 
@@ -2440,7 +2474,7 @@ const Overlay: React.FC = () => {
 
   const transcriptHeader = activeTab === 'transcript' && isCardVisible;
   const overlayBridge = (window as any).electron;
-  const usesCustomWindowDrag = overlayBridge?.platform === 'win32';
+  const usesCustomWindowDrag = overlayBridge?.platform === 'win32' || overlayBridge?.platform === 'darwin';
 
   const startWindowDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!usesCustomWindowDrag || showSettings || event.button !== 0 || !event.isPrimary) return;
@@ -2953,28 +2987,29 @@ const Overlay: React.FC = () => {
                 <div style={styles.paywallOverlay}>
                   <h2 style={styles.paywallTitle}>{t('Upgrade to Pro')}</h2>
                   <p style={styles.paywallText}>
-                    Your free assistant limit has been reached. Upgrade to Pro for higher usage limits.
+                    Your free assistant limit has been reached. Upgrade to Pro for unlimited access.
                   </p>
                   <button
+                    type="button"
                     style={getPaywallButtonStyles()}
                     onClick={handleUpgradeToPro}
                     onMouseEnter={(e) => {
                       const hoverStyles = getSendButtonHoverStyles();
                       Object.assign(e.currentTarget.style, hoverStyles);
-                      e.currentTarget.style.transform = 'scale(1.05)';
+                      e.currentTarget.style.transform = 'scale(1.03)';
                     }}
                     onMouseLeave={(e) => {
-                      const baseStyles = getSendButtonStyles();
                       Object.assign(e.currentTarget.style, {
-                        ...baseStyles,
+                        ...getPaywallButtonStyles(),
                         transform: 'scale(1)',
+                        filter: 'none',
                       });
                     }}
                     onMouseDown={(e) => {
-                      e.currentTarget.style.transform = 'scale(0.96)';
+                      e.currentTarget.style.transform = 'scale(0.98)';
                     }}
                     onMouseUp={(e) => {
-                      e.currentTarget.style.transform = 'scale(1.05)';
+                      e.currentTarget.style.transform = 'scale(1.03)';
                     }}
                   >
                     <span>{t('Get Pro')}</span>
@@ -3393,29 +3428,30 @@ const Overlay: React.FC = () => {
                   <h2 style={styles.paywallTitle}>{t('Upgrade to Pro')}</h2>
                   <p style={styles.paywallText}>
                     {paywallType === 'lecture'
-                      ? "Live Lecture transcribing and real-time AI summaries require Pro. Unlock unlimited with Pro."
-                      : "Your free assistant limit has been reached. Upgrade to Pro for higher usage limits."}
+                      ? "Live Lecture transcribing and real-time AI summaries require Pro. Get unlimited access with Pro."
+                      : "Your free assistant limit has been reached. Upgrade to Pro for unlimited access."}
                   </p>
                   <button
+                    type="button"
                     style={getPaywallButtonStyles()}
                     onClick={handleUpgradeToPro}
                     onMouseEnter={(e) => {
                       const hoverStyles = getSendButtonHoverStyles();
                       Object.assign(e.currentTarget.style, hoverStyles);
-                      e.currentTarget.style.transform = 'scale(1.05)';
+                      e.currentTarget.style.transform = 'scale(1.03)';
                     }}
                     onMouseLeave={(e) => {
-                      const baseStyles = getSendButtonStyles();
                       Object.assign(e.currentTarget.style, {
-                        ...baseStyles,
+                        ...getPaywallButtonStyles(),
                         transform: 'scale(1)',
+                        filter: 'none',
                       });
                     }}
                     onMouseDown={(e) => {
-                      e.currentTarget.style.transform = 'scale(0.96)';
+                      e.currentTarget.style.transform = 'scale(0.98)';
                     }}
                     onMouseUp={(e) => {
-                      e.currentTarget.style.transform = 'scale(1.05)';
+                      e.currentTarget.style.transform = 'scale(1.03)';
                     }}
                   >
                     <span>{t('Get Pro')}</span>

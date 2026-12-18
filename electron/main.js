@@ -57,6 +57,7 @@ const {
   screen,
   session,
   shell,
+  systemPreferences,
   Tray,
 } = require('electron');
 
@@ -93,16 +94,16 @@ function loadLocalEnv() {
 
 loadLocalEnv();
 
-// Keep local design work separate from the installed/portable production app.
-// This gives the preview its own settings, auth storage, and single-instance
+// Keep local development separate from the installed/portable production app.
+// This gives development its own settings, auth storage, and single-instance
 // lock so both builds can be open at the same time.
-if (!app.isPackaged && process.env.ELECTRON_LOCAL_PREVIEW === '1') {
+if (!app.isPackaged && process.env.ELECTRON_LOCAL_DEV === '1') {
   const previewUserData = path.join(
     process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || path.dirname(__dirname), 'AppData', 'Local'),
     'HeySolvely-Local-Preview',
   );
   app.setPath('userData', previewUserData);
-  console.log('[startup] Local preview profile:', previewUserData);
+  console.log('[startup] Local development profile:', previewUserData);
 }
 
 const DEFAULT_RESPONSE_MODE_ID = 'general';
@@ -194,6 +195,21 @@ function deriveAssistantSessionTitle(rawText) {
   const title = sentenceEnd >= 0 ? cleaned.slice(0, sentenceEnd + 1).trim() : cleaned;
   if (title.length <= ASSISTANT_SESSION_TITLE_MAX_CHARS) return title;
   return `${title.slice(0, ASSISTANT_SESSION_TITLE_MAX_CHARS - 1).trimEnd()}…`;
+}
+
+function isGenericSessionTitle(title) {
+  return /^(?:new session|chat|lecture|analyze my screen|answer every question on screen|help me solve this|auto-scan the selected screen|no_new_question)(?:[.!?…]|$)/i.test(String(title || ''))
+    || /^auto-scan the selected screen/i.test(String(title || ''));
+}
+
+function splitSessionTitle(answer) {
+  const text = String(answer || '').trim();
+  const match = text.match(/\n\s*<session_title>([^\n<>]+)<\/session_title>\s*$/i);
+  if (!match) return { answer: text, title: null };
+  return {
+    answer: text.slice(0, match.index).trim(),
+    title: deriveAssistantSessionTitle(match[1]),
+  };
 }
 
 const overlayRequestState = new Map();
@@ -2265,9 +2281,25 @@ function registerOverlayIpc() {
         thumbnailSize,
         fetchWindowIcons: false,
       });
+      if (process.platform === 'darwin') {
+        const screenAccess = systemPreferences.getMediaAccessStatus('screen');
+        if (screenAccess !== 'granted') {
+          return {
+            ok: false,
+            code: 'screen_permission_required',
+            message: 'HeySolvely cannot read your screen yet. On your Mac, open System Settings > Privacy & Security > Screen & System Audio Recording, turn on HeySolvely, then quit with Command-Q and reopen it. If HeySolvely is not listed, try Analyze my screen once and check this setting again.',
+          };
+        }
+      }
       const source = selectScreenSource(sources, display.id, screenIndex);
 
-      if (!source?.thumbnail || source.thumbnail.isEmpty()) return null;
+      if (!source?.thumbnail || source.thumbnail.isEmpty()) {
+        return {
+          ok: false,
+          code: 'screen_capture_unavailable',
+          message: 'HeySolvely could not capture the selected screen. Check Screen Recording permission, make sure the question is visible on the selected display, and try again.',
+        };
+      }
       const dataUrl = source.thumbnail.toDataURL();
       emitAssistantEvent(SESSION_EVENTS.SCREEN_CAPTURED, {
         screenIndex,
@@ -2331,8 +2363,7 @@ function registerOverlayIpc() {
       assistantSessionManager.addMessage('user', text, { source, requestId, localPreview: true });
       await new Promise((resolve) => setTimeout(resolve, 450));
       const previewAnswer = [
-        'Local preview mode is active.',
-        'This response is simulated so you can work on the overlay without signing in or using API credits.',
+        'Simulated preview response (no API request was made).',
         `Received: “${text.slice(0, 240)}${text.length > 240 ? '…' : ''}”`,
       ].join('\n\n');
       assistantSessionManager.addMessage('assistant', previewAnswer, {
@@ -2359,11 +2390,13 @@ function registerOverlayIpc() {
       return { ok: false, error: 'Sign in to use HeySolvely.', message: 'Sign in to use HeySolvely.', requestId };
     }
 
-    ensureAssistantSession({
+    const activeSession = ensureAssistantSession({
       clientSessionId: typeof request.clientSessionId === 'string' ? request.clientSessionId : null,
       sessionId: typeof request.sessionId === 'string' ? request.sessionId : null,
       title: sessionTitle,
     });
+    const needsContextTitle = isGenericSessionTitle(activeSession.title)
+      || !activeSession.messages.some((message) => message.role === 'assistant' && message.content !== 'NO_NEW_QUESTION');
     assistantSessionManager.recordUsage('aiRequests');
     if (assistantSnapshot().status === 'active') transitionAssistant('thinking');
     assistantSessionManager.addMessage('user', text, { source, requestId });
@@ -2405,7 +2438,9 @@ function registerOverlayIpc() {
         requestId,
         autoScan: Boolean(request.autoScan),
         feature: request.imageBase64 ? 'screen_help' : 'homework_help',
-        system: preparedPrompt.system,
+        system: needsContextTitle
+          ? `${preparedPrompt.system}\n\nAfter a substantive answer, append a separate final line <session_title>Concise topic title</session_title>. Use 3–8 words describing the actual conversation or screen subject, in the response language. Keep the answer itself unchanged. For NO_NEW_QUESTION or NEEDS_CLARIFICATION responses, omit the title.`
+          : preparedPrompt.system,
         user: preparedPrompt.user,
         imageBase64: request.imageBase64,
         thinkingLevel: request.thinkingLevel === 'medium' ? 'medium' : 'minimal',
@@ -2417,12 +2452,20 @@ function registerOverlayIpc() {
         onDelta: (delta) => {
           streamedText += delta;
           if (assistantSnapshot().status === 'thinking') transitionAssistant('responding');
-          emitAssistantEvent(SESSION_EVENTS.AI_DELTA, { requestId, delta });
+          emitAssistantEvent(SESSION_EVENTS.AI_DELTA, { requestId, delta: needsContextTitle ? splitSessionTitle(delta).answer : delta });
         },
       });
 
       const answer = aiResult.answer;
-      const finalAnswer = String(answer || streamedText || '').trim();
+      const parsed = needsContextTitle ? splitSessionTitle(answer || streamedText) : { answer: String(answer || streamedText || '').trim(), title: null };
+      const finalAnswer = parsed.answer;
+      if (needsContextTitle && assistantSnapshot().clientSessionId === activeSession.clientSessionId
+        && finalAnswer && !/^(?:NO_NEW_QUESTION|NEEDS_CLARIFICATION:)/i.test(finalAnswer)) {
+        const title = parsed.title || (isGenericSessionTitle(activeSession.title)
+          ? deriveAssistantSessionTitle(finalAnswer.replace(/^\s*(?:#+\s*|\*\*)/, ''))
+          : activeSession.title);
+        if (title && !isGenericSessionTitle(title)) assistantSessionManager.patch({ title });
+      }
       assistantSessionManager.addMessage('assistant', finalAnswer, {
         source,
         requestId,
@@ -2450,6 +2493,8 @@ function registerOverlayIpc() {
         cancelled,
         error: message,
         message,
+        code: error?.code,
+        status: error?.status,
         text: '',
         requestId,
       };
@@ -2520,11 +2565,15 @@ function registerOverlayIpc() {
     if (!isAssistantWindow(event.sender)) return;
     const text = String(payload?.text || '').trim();
     if (!text) return;
-    const snapshot = assistantSessionManager.appendTranscript(text, {
+    let snapshot = assistantSessionManager.appendTranscript(text, {
       time: typeof payload.time === 'string' ? payload.time : new Date().toISOString(),
       text,
       isFinal: payload.isFinal !== false,
     });
+    if (payload.isFinal !== false && isGenericSessionTitle(snapshot.title) && snapshot.transcript.trim().split(/\s+/).length >= 6) {
+      const title = deriveAssistantSessionTitle(snapshot.transcript);
+      if (title) snapshot = assistantSessionManager.patch({ title });
+    }
     emitAssistantEvent(SESSION_EVENTS.AUDIO_TRANSCRIPT, {
       text,
       isFinal: payload.isFinal !== false,

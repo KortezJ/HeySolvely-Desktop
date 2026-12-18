@@ -14,6 +14,7 @@ import {
   updateAssistantSummary,
 } from '../lib/assistantSessions.js';
 import './Dashboard.css';
+import heysolvelyMark from '../assets/heysolvely-mark.png';
 
 function Magnifier() {
   return (
@@ -598,7 +599,11 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
     } else {
       setSessionInProgress(true);
       try {
-        await onStart?.();
+        const result = await onStart?.();
+        if (result?.redirectedToPricing) {
+          setSessionInProgress(false);
+          setSessionStatus('idle');
+        }
       } catch {
         setSessionInProgress(false);
         setSessionStatus('error');
@@ -1014,6 +1019,7 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
               <div className="canvas-hero-row">
                 <div className="canvas-brand-group">
                   <div className="canvas-brand-actions">
+                    <img className="canvas-brand-mark" src={heysolvelyMark} alt="" aria-hidden="true" />
                     <h1 className="canvas-title">HeySolvely</h1>
                     <button
                       type="button"

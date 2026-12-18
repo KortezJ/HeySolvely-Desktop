@@ -28,13 +28,36 @@ same commit and adds both Mac files to the matching versioned release and the
 rolling `latest` release. That keeps the Windows and Mac downloads together on
 GitHub without committing large installers to the source tree.
 
-## First launch
+## First launch and Screen Recording access
 
-The current build is intentionally unsigned while Apple Developer signing is
-being deferred. On a test Mac, open it with right-click → **Open** if Gatekeeper
-blocks the first launch, then allow Screen Recording access when HeySolvely
-needs to read the screen.
+On first use, choose **Analyze my screen** in the overlay and allow HeySolvely
+to record the screen when macOS asks. If macOS does not show a prompt, open
+**System Settings → Privacy & Security → Screen & System Audio Recording** and
+turn on HeySolvely. Then quit the app with **Command-Q** and reopen it. If
+HeySolvely is not listed yet, try **Analyze my screen** once and check the
+setting again. Screen access is used only when you ask the app to analyze your
+screen.
 
-Shipping a public Mac download later will require a Developer ID certificate
-and notarization. Those credentials should be added to GitHub Actions secrets
-before publishing the Mac build as the main website download.
+If screen capture still fails, confirm HeySolvely is enabled in that setting,
+quit and reopen it, and retry with the relevant content visible on the selected
+display.
+
+## Signing and notarization
+
+Public Mac releases must be signed with an Apple Developer ID Application
+certificate and notarized. `release:mac` now fails instead of publishing an
+unsigned or unnotarized app.
+
+Add these GitHub Actions secrets before running the macOS release workflow:
+
+- `MAC_CSC_LINK`: base64-encoded Developer ID Application `.p12` certificate
+- `MAC_CSC_KEY_PASSWORD`: password for that certificate
+- `APPLE_API_KEY_BASE64`: base64-encoded App Store Connect `.p8` API key
+- `APPLE_API_KEY_ID`: App Store Connect key ID
+- `APPLE_API_ISSUER`: App Store Connect issuer ID
+
+The workflow decodes the API key to a protected temporary file because
+`notarytool` requires a key file. It verifies the app bundle identifier and
+signature, Gatekeeper assessment, and stapled notarization ticket before
+uploading the DMG and ZIP. Do not publish an unsigned test build as the
+website's Mac download.

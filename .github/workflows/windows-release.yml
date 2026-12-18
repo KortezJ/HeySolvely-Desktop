@@ -110,11 +110,13 @@ jobs:
         run: |
           $version = node -p "require('./package.json').version"
           $sha256 = (Get-FileHash -LiteralPath 'release/HeySolvely.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $installerSha256 = (Get-FileHash -LiteralPath 'release/HeySolvely-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           $manifest = [ordered]@{
             version = $version
             commit = $env:GITHUB_SHA
             asset = 'HeySolvely.exe'
             sha256 = $sha256
+            installerSha256 = $installerSha256
           } | ConvertTo-Json -Compress
           Set-Content -LiteralPath 'release/latest.json' -Value $manifest -Encoding utf8
 

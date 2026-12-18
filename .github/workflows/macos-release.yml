@@ -27,7 +27,11 @@ jobs:
       VITE_BILLING_WEB_URL: https://www.heysolvely.com
       VITE_ENABLE_AUTH_BYPASS: 'false'
       ELECTRON_AUTH_BYPASS: '0'
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
     steps:
       - name: Check out source
@@ -55,6 +59,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Prepare App Store Connect notarization key
+        shell: bash
+        run: |
+          set -euo pipefail
+          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$key_path"
+          chmod 600 "$key_path"
+          echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
+
       - name: Validate production configuration
         run: node scripts/check-production-config.mjs
 
@@ -66,6 +79,35 @@ jobs:
 
       - name: Verify macOS artifacts
         run: npm run verify:mac
+
+      - name: Verify signature, Gatekeeper approval, and notarization ticket
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_path="$(find release -type d -name 'HeySolvely.app' -print -quit)"
+          if [[ -z "$app_path" ]]; then
+            echo 'Could not find the packaged HeySolvely.app bundle.' >&2
+            exit 1
+          fi
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_path/Contents/Info.plist")"
+          if [[ "$bundle_id" != 'com.heysolvely.desktop' ]]; then
+            echo "Unexpected app bundle identifier: $bundle_id" >&2
+            exit 1
+          fi
+          signature_info="$(codesign -dv --verbose=4 "$app_path" 2>&1)"
+          if ! grep -Fq 'Identifier=com.heysolvely.desktop' <<< "$signature_info"; then
+            echo 'The app signature identifier does not match com.heysolvely.desktop.' >&2
+            printf '%s\n' "$signature_info" >&2
+            exit 1
+          fi
+          if ! grep -Eq '^TeamIdentifier=[A-Z0-9]+' <<< "$signature_info"; then
+            echo 'The app does not have an Apple Developer Team signature.' >&2
+            printf '%s\n' "$signature_info" >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app_path"
+          spctl --assess --verbose=2 --type exec "$app_path"
+          xcrun stapler validate "$app_path"
 
       - name: Upload macOS test artifacts
         uses: actions/upload-artifact@v4

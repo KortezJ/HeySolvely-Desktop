@@ -11,7 +11,7 @@
     "build:overlay": "vite build --config vite.overlay.config.js && node scripts/copy-overlay-preload.mjs",
     "build:desktop": "npm run build && npm run build:overlay",
     "release:win": "node scripts/check-production-config.mjs && npm run build:desktop && electron-builder --win nsis portable --publish never --config.forceCodeSigning=false",
-    "package:mac": "electron-builder --mac dmg zip --universal --publish never",
+    "package:mac": "electron-builder --mac dmg zip --universal --publish never --config.forceCodeSigning=true",
     "release:mac": "node scripts/check-production-config.mjs && npm run build:desktop && npm run package:mac",
     "verify:mac": "node scripts/verify-macos-artifacts.mjs",
     "test": "node --test test/*.test.mjs",
@@ -72,6 +72,11 @@
     "mac": {
       "icon": "build/icon-mac.png",
       "category": "public.app-category.education",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": true,
       "target": [
         {
           "target": "dmg",

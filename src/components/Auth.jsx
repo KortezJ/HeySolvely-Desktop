@@ -4,6 +4,7 @@ import './Auth.css';
 import PrimaryButtonChevron from './PrimaryButtonChevron.jsx';
 import { useAppLanguage } from '../../shared/AppLanguageProvider.jsx';
 import { isResponseLanguage, RESPONSE_LANGUAGE_OPTIONS } from '../../shared/responseLanguages.js';
+import heysolvelyMark from '../assets/heysolvely-mark.png';
 import berkeleyLogo from '../assets/school-berkeley.png';
 import harvardLogo from '../assets/school-harvard.png';
 import michiganLogo from '../assets/school-michigan.png';
@@ -158,6 +159,7 @@ export default function Auth({
       </div>
       <section className="welcome-sign-in-panel">
         <div className="welcome-form">
+          <img className="welcome-brand-mark" src={heysolvelyMark} alt="" aria-hidden="true" />
           <h1 id="welcome-title">{t('Welcome to HeySolvely')}</h1>
           <p className="welcome-intro">{t('Sign in once to open your private AI study workspace.')}</p>
           <button
