@@ -1987,7 +1987,13 @@ const Overlay: React.FC = () => {
 
       if (!isNoNewQuestion) {
         const finalAiText = isNoQuestionDetected ? 'No question detected on screen.' : (response || fallbackMsg);
-        setMessages(prev => [...prev, { sender: 'ai', text: finalAiText, image: null }]);
+        // Keep the captured screen only in this overlay's in-memory message
+        // state. It is sent to the secure main-process request above, but the
+        // session persistence path stores text only and never receives this image.
+        const storedImage = imageBase64
+          ? (imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64)
+          : null;
+        setMessages(prev => [...prev, { sender: 'ai', text: finalAiText, image: storedImage }]);
       }
 
       if (typeof result?.usage?.freeUsesRemaining === 'number') {
