@@ -1056,6 +1056,9 @@ export default function Dashboard({ onStart, starting = false, onSignOut, onAcco
                     disabled={starting}
                     aria-label={startLabel}
                   >
+                    {!sessionInProgress && (
+                      <img className="canvas-start-mark" src={heysolvelyMark} alt="" aria-hidden="true" />
+                    )}
                     {startLabel}
                     {!sessionInProgress && <PrimaryButtonChevron />}
                   </button>

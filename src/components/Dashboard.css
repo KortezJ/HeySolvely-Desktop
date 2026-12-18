@@ -1037,11 +1037,22 @@
 }
 
 .canvas-start-group .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: var(--canvas-heading-row-height);
   gap: 8px;
   padding-inline: 8px;
   font-family: var(--font-body);
   font-size: var(--dashboard-control-size);
+}
+
+.canvas-start-mark {
+  display: block;
+  flex: 0 0 1em;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
 }
 
 :is(.canvas-start-group, .session-delete-actions) .btn-primary:not(.is-in-progress) {

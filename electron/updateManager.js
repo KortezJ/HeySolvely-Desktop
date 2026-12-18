@@ -57,11 +57,15 @@ export function normalizeManifest(value) {
   const sha256 = typeof value.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(value.sha256)
     ? value.sha256.toLowerCase()
     : null;
+  const portableSha256 = typeof value.portableSha256 === 'string' && /^[a-f0-9]{64}$/i.test(value.portableSha256)
+    ? value.portableSha256.toLowerCase()
+    : sha256;
 
   return {
     version,
     commit: typeof value.commit === 'string' ? value.commit : null,
     sha256,
+    portableSha256,
     installerSha256: typeof value.installerSha256 === 'string' && /^[a-f0-9]{64}$/i.test(value.installerSha256)
       ? value.installerSha256.toLowerCase()
       : null,
@@ -118,7 +122,9 @@ export async function downloadUpdate({
 }) {
   if (!manifest?.version) throw new Error('Check for updates before downloading.');
   if (typeof fetchImpl !== 'function') throw new Error('The update service is unavailable in this build.');
-  const expectedSha256 = assetName === 'HeySolvely-Setup.exe' ? manifest.installerSha256 : manifest.sha256;
+  const expectedSha256 = assetName === 'HeySolvely-Setup.exe'
+    ? (manifest.installerSha256 || manifest.sha256)
+    : (manifest.portableSha256 || manifest.sha256);
   if (assetName === 'HeySolvely-Setup.exe' && !expectedSha256) {
     throw new Error('This release is missing its installer checksum. Download the installer manually.');
   }
