@@ -1,0 +1,68 @@
+name: macOS build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - macos-dashboard
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_AUTH_WEB_URL: https://www.heysolvely.com/desktop-auth
+      VITE_BILLING_WEB_URL: https://www.heysolvely.com
+      VITE_ENABLE_AUTH_BYPASS: 'false'
+      ELECTRON_AUTH_BYPASS: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Read app version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Use a major.minor.patch app version.' >&2
+            exit 1
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate production configuration
+        run: node scripts/check-production-config.mjs
+
+      - name: Build and package macOS Universal app
+        run: npm run release:mac
+
+      - name: Run desktop tests
+        run: npm test
+
+      - name: Verify macOS artifacts
+        run: npm run verify:mac
+
+      - name: Upload macOS test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeySolvely-macOS-v${{ env.APP_VERSION }}
+          if-no-files-found: error
+          path: |
+            release/HeySolvely-${{ env.APP_VERSION }}-universal.dmg
+            release/HeySolvely-${{ env.APP_VERSION }}-universal.zip
