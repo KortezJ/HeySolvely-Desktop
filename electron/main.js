@@ -1597,7 +1597,13 @@ ipcMain.handle('app:update-download', async () => {
 ipcMain.handle('app:update-install', () => {
   if (isPackagedMacBuild()) {
     if (!macUpdateDownloaded) return { ok: false, error: 'The macOS update is still downloading.' };
-    setTimeout(() => autoUpdater.quitAndInstall(), 120);
+    setTimeout(() => {
+      // Squirrel closes windows before Electron emits before-quit. Let those
+      // windows close instead of hiding them in the tray during installation.
+      quitting = true;
+      allowOverlayHardClose = true;
+      autoUpdater.quitAndInstall();
+    }, 120);
     return { ok: true, status: 'restarting' };
   }
 

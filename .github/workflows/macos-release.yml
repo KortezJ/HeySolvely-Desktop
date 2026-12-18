@@ -187,8 +187,12 @@ jobs:
             --pattern latest.json
           cp "release/HeySolvely-$APP_VERSION-universal.dmg" "$latest_dir/HeySolvely-macOS.dmg"
           cp "release/HeySolvely-$APP_VERSION-universal.zip" "$latest_dir/HeySolvely-macOS.zip"
+          cp "$latest_dir/HeySolvely-$APP_VERSION.exe" "$latest_dir/HeySolvely.exe"
+          cp "$latest_dir/HeySolvely-Setup-$APP_VERSION.exe" "$latest_dir/HeySolvely-Setup.exe"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$latest_dir/patch-notes.md"
           latest_assets=(
+            "$latest_dir/HeySolvely.exe"
+            "$latest_dir/HeySolvely-Setup.exe"
             "$latest_dir/HeySolvely-$APP_VERSION.exe"
             "$latest_dir/HeySolvely-Setup-$APP_VERSION.exe"
             "$latest_dir/HeySolvely-macOS.dmg"
