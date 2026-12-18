@@ -70,7 +70,7 @@
       "artifactName": "HeySolvely-Portable-${version}.${ext}"
     },
     "mac": {
-      "icon": "build/icon.png",
+      "icon": "build/icon-mac.png",
       "category": "public.app-category.education",
       "target": [
         {
