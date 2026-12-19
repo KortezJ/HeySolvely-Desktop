@@ -14,7 +14,7 @@ import {
   updateAssistantSummary,
 } from '../lib/assistantSessions.js';
 import './Dashboard.css';
-import heysolvelyMark from '../assets/heysolvely-mark.png';
+import heysolvelyMark from '../../electron/assets/heysolvely-brand-mark.png';
 
 function Magnifier() {
   return (

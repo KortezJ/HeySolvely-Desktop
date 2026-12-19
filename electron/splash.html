@@ -47,6 +47,8 @@
       .splash-mark {
         width: 88px;
         height: 88px;
+        object-fit: contain;
+        filter: brightness(0);
       }
 
       .splash-name {
@@ -95,8 +97,7 @@
   </head>
   <body>
     <div class="splash" id="splash">
-      <!-- Reserve this space for the future HeySolvely logo. -->
-      <div class="splash-mark" aria-hidden="true"></div>
+      <img class="splash-mark" src="./assets/heysolvely-brand-mark.png" alt="" aria-hidden="true" draggable="false" />
 
       <h1 class="splash-name">HeySolvely</h1>
 
