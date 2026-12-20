@@ -137,6 +137,11 @@ jobs:
             printf '%s\n' "$signature_info" >&2
             exit 1
           fi
+          for usage_key in NSMicrophoneUsageDescription NSAudioCaptureUsageDescription NSScreenCaptureUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$usage_key" "$app_path/Contents/Info.plist" > /dev/null
+          done
+          codesign --verify --strict --all-architectures \
+            -R '=entitlement["com.apple.security.device.audio-input"] exists' "$app_path"
           codesign --verify --deep --strict --verbose=2 "$app_path"
           spctl --assess --verbose=2 --type exec "$app_path"
           xcrun stapler validate "$app_path"

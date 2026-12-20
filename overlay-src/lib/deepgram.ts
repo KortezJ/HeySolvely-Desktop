@@ -52,29 +52,22 @@ export class DeepgramService {
 
   private async acquireAudioStream(options: DeepgramAudioOptions): Promise<MediaStream> {
     if (options.source === 'system') {
-      // Electron grants the display source and Windows loopback audio through
-      // setDisplayMediaRequestHandler in the main process. We request a video
-      // track because Chromium's display-media flow requires one in some
-      // versions, then discard it and keep only the system-audio track.
+      // Keep the display capture alive until Stop: audio and video can share
+      // a capture session. Only the audio tracks are passed to MediaRecorder.
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+        video: { frameRate: 1 },
         audio: true,
       });
 
-      stream.getVideoTracks().forEach((track) => {
-        track.stop();
-        stream.removeTrack(track);
-      });
-
       const audioTracks = stream.getAudioTracks();
-      if (audioTracks.length === 0) {
+      if (audioTracks.length === 0 || audioTracks.every((track) => track.readyState === 'ended')) {
         stream.getTracks().forEach((t) => t.stop());
         throw new Error(
-          'System audio is not available. On Windows, enable loopback capture in Electron; on Mac, use a virtual audio device or microphone.'
+          'System audio is unavailable. On Mac, open System Settings → Privacy & Security → Screen & System Audio Recording, allow HeySolvely under System Audio Recording Only, then restart the app.'
         );
       }
 
-      return new MediaStream(audioTracks);
+      return stream;
     }
 
     const audioConstraints: MediaTrackConstraints = {};
@@ -82,7 +75,14 @@ export class DeepgramService {
       audioConstraints.deviceId = { ideal: options.deviceId };
     }
 
-    return navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
+        throw new Error('Microphone access was denied. Allow HeySolvely in your microphone privacy settings, then restart the app.');
+      }
+      throw error;
+    }
   }
 
   private pickRecorderMimeType(): string | undefined {
@@ -103,6 +103,18 @@ export class DeepgramService {
         return;
       }
       this.activeStream = stream;
+      const fail = (error: Error) => {
+        if (generation !== this.generation) return;
+        this.stop();
+        this.onError(error);
+      };
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks.length || audioTracks.every((track) => track.readyState === 'ended')) {
+        throw new Error('The selected audio source is unavailable. Check your audio settings and try again.');
+      }
+      for (const track of audioTracks) {
+        track.onended = () => fail(new Error('Audio capture stopped. Check the selected audio source and its permissions, then press Start again.'));
+      }
 
       const token = await this.tokenProvider();
       if (!token) throw new Error('Audio transcription is not configured for this account.');
@@ -120,18 +132,23 @@ export class DeepgramService {
         if (this.socket !== socket) return;
         console.log(`Deepgram WebSocket connected (language: ${this.language}, source: ${audioOptions.source})`);
 
-        const mimeType = this.pickRecorderMimeType();
-        this.mediaRecorder = mimeType
-          ? new MediaRecorder(stream, { mimeType })
-          : new MediaRecorder(stream);
+        try {
+          const audioStream = new MediaStream(audioTracks);
+          const mimeType = this.pickRecorderMimeType();
+          this.mediaRecorder = mimeType
+            ? new MediaRecorder(audioStream, { mimeType })
+            : new MediaRecorder(audioStream);
 
-        this.mediaRecorder.ondataavailable = (event) => {
-          if (event.data.size > 0 && this.socket === socket && socket.readyState === WebSocket.OPEN) {
-            socket.send(event.data);
-          }
-        };
-
-        this.mediaRecorder.start(250);
+          this.mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0 && this.socket === socket && socket.readyState === WebSocket.OPEN) {
+              socket.send(event.data);
+            }
+          };
+          this.mediaRecorder.onerror = () => fail(new Error('Audio recording failed. Check your audio input and try again.'));
+          this.mediaRecorder.start(250);
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error('Audio recording could not start.'));
+        }
       };
 
       socket.onmessage = (message) => {
@@ -148,14 +165,16 @@ export class DeepgramService {
       socket.onerror = (error) => {
         if (this.socket !== socket) return;
         console.error('Deepgram WebSocket error:', error);
-        this.onError(error);
+        fail(new Error('Could not connect to audio transcription. Check your internet connection and try again.'));
       };
 
       socket.onclose = (event) => {
+        if (this.socket !== socket) return;
         console.log('Deepgram WebSocket closed', event.reason);
+        fail(new Error('Audio transcription disconnected. Press Start to reconnect.'));
       };
     } catch (err) {
-      if (generation !== this.captureGeneration) return;
+      if (generation !== this.generation) return;
       console.error('Failed to start Deepgram:', err);
       this.stop();
       this.onError(err);
@@ -164,6 +183,8 @@ export class DeepgramService {
 
   stop() {
     this.generation += 1;
+    const socket = this.socket;
+    this.socket = null;
     if (this.mediaRecorder) {
       try {
         if (this.mediaRecorder.state !== 'inactive') this.mediaRecorder.stop();
@@ -173,12 +194,18 @@ export class DeepgramService {
       this.mediaRecorder = null;
     }
     if (this.activeStream) {
-      this.activeStream.getTracks().forEach((track) => track.stop());
+      this.activeStream.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
       this.activeStream = null;
     }
-    if (this.socket) {
-      this.socket.close();
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      socket.close();
     }
-    this.socket = null;
   }
 }

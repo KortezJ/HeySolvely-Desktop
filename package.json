@@ -1,5 +1,5 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.19",
   "name": "heysolvely-desktop",
   "private": true,
   "main": "electron/bootstrap.cjs",
@@ -100,7 +100,9 @@
       ],
       "artifactName": "HeySolvely-${version}-${arch}.${ext}",
       "extendInfo": {
-        "NSScreenCaptureUsageDescription": "HeySolvely uses screen recording access only when you ask it to analyze your screen."
+        "NSMicrophoneUsageDescription": "HeySolvely uses your microphone only when you choose microphone transcription.",
+        "NSScreenCaptureUsageDescription": "HeySolvely uses screen recording access when you ask it to analyze your screen or select a screen for system-audio transcription.",
+        "NSAudioCaptureUsageDescription": "HeySolvely uses system audio only when you choose to transcribe audio playing on your Mac."
       }
     },
     "nsis": {

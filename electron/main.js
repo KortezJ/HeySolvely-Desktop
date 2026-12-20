@@ -823,6 +823,7 @@ function emitAssistantEvent(channel, payload = {}) {
 }
 
 function isAssistantWindow(sender) {
+  if (!sender) return false;
   const senderWindow = BrowserWindow.fromWebContents(sender);
   return senderWindow === mainWindow || senderWindow === overlayWindow;
 }
@@ -2793,9 +2794,11 @@ app.whenReady().then(() => {
   configureMacAutoUpdater();
   registerDesktopAuthProtocols();
   registerDisplayMediaHandler();
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => permission === 'media');
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(permission === 'media');
+  session.defaultSession.setPermissionCheckHandler((webContents, permission) =>
+    permission === 'media' || (permission === 'display-capture' && isAssistantWindow(webContents)),
+  );
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(permission === 'media' || (permission === 'display-capture' && isAssistantWindow(webContents)));
   });
   trayAvailable = createTray();
   loadSavedKeybinds();

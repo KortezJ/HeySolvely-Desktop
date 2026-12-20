@@ -95,5 +95,5 @@ test('capture policy clamps displays, selects the requested display, and keeps a
   assert.deepEqual(selectScreenSource(sources, 'secondary', 0), sources[1]);
   assert.equal(resolveDesktopAudio({ requested: false, platform: 'win32' }), null);
   assert.equal(resolveDesktopAudio({ requested: true, platform: 'win32' }), 'loopback');
-  assert.equal(resolveDesktopAudio({ requested: true, platform: 'darwin' }), null);
+  assert.equal(resolveDesktopAudio({ requested: true, platform: 'darwin' }), 'loopback');
 });

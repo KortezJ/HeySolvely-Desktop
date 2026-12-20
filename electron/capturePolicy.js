@@ -15,6 +15,5 @@ export function selectScreenSource(sources, displayId, screenIndex = 0) {
 
 /** Audio is opt-in: Electron only receives loopback when the caller asked for it. */
 export function resolveDesktopAudio({ requested = false, platform = process.platform } = {}) {
-  return requested && platform === 'win32' ? 'loopback' : null;
+  return requested && (platform === 'win32' || platform === 'darwin') ? 'loopback' : null;
 }
-

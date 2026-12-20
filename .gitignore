@@ -10,6 +10,7 @@ artifacts/
 
 # Local Electron profiles, logs, and test artifacts
 .electron-*/
+AppData/
 *.log
 
 # The official website is maintained in its own repository.

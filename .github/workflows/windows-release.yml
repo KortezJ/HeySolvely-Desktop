@@ -123,6 +123,32 @@ jobs:
           } | ConvertTo-Json -Compress
           Set-Content -LiteralPath 'release/latest.json' -Value $manifest -Encoding utf8
 
+      - name: Smoke test the packaged Windows app
+        shell: pwsh
+        run: |
+          $appPath = Join-Path $PWD 'release/win-unpacked/HeySolvely.exe'
+          $profilePath = Join-Path $env:RUNNER_TEMP 'heysolvely-smoke-profile'
+          $smokeApp = Start-Process -FilePath $appPath -ArgumentList "--user-data-dir=$profilePath" -PassThru
+          try {
+            Start-Sleep -Seconds 15
+            $smokeApp.Refresh()
+            if ($smokeApp.HasExited) { throw "HeySolvely exited during startup with code $($smokeApp.ExitCode)." }
+            if (-not $smokeApp.Responding) { throw 'HeySolvely is not responding after startup.' }
+            Write-Host 'Packaged HeySolvely remained running and responsive.'
+          } finally {
+            if (-not $smokeApp.HasExited) { taskkill /PID $smokeApp.Id /T /F }
+          }
+
+      - name: Upload Windows test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeySolvely-Windows-v${{ env.APP_VERSION }}
+          if-no-files-found: error
+          path: |
+            release/HeySolvely-${{ env.APP_VERSION }}.exe
+            release/HeySolvely-Setup-${{ env.APP_VERSION }}.exe
+            release/latest.json
+
       - name: Create patch notes
         shell: bash
         env:
