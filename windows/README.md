@@ -21,6 +21,15 @@ HeySolvely-Setup.exe
 HeySolvely.exe
 ```
 
+The workflow runs the desktop tests and launches the packaged Windows app to
+check that it stays responsive before uploading installer and portable artifacts.
+Windows signing is enabled when its signing secrets are configured; unsigned
+downloads may show a SmartScreen warning.
+
+For transcription, choose **System audio** in overlay Settings to capture
+computer playback, or **Microphone** to capture your voice. Microphone capture
+also needs Windows microphone privacy access for desktop apps.
+
 Build outputs are kept in GitHub Releases rather than committed into this
 source repository. The generated `release/` directory is local/CI output.
 

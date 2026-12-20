@@ -35,12 +35,34 @@ to record the screen when macOS asks. If macOS does not show a prompt, open
 **System Settings → Privacy & Security → Screen & System Audio Recording** and
 turn on HeySolvely. Then quit the app with **Command-Q** and reopen it. If
 HeySolvely is not listed yet, try **Analyze my screen** once and check the
-setting again. Screen access is used only when you ask the app to analyze your
-screen.
+setting again. Screen access is used when you ask the app to analyze your
+screen or select a screen for system-audio transcription.
 
 If screen capture still fails, confirm HeySolvely is enabled in that setting,
 quit and reopen it, and retry with the relevant content visible on the selected
 display.
+
+## Transcription permissions
+
+In overlay Settings, select **System audio** for lectures and videos playing
+on the Mac, or **Microphone** for your voice and the room. Then press **Start**
+in the Transcript tab. Recording starts only when requested.
+
+System-audio capture uses Core Audio taps on macOS 14.2 or later. It needs
+HeySolvely's **System Audio Recording Only** permission in **System Settings →
+Privacy & Security → Screen & System Audio Recording**. The separate screen
+recording switch alone does not grant this permission. Restart HeySolvely after
+changing access. Microphone capture needs **Privacy & Security → Microphone**
+access and an available input device.
+
+The signed app and its helpers include the audio-input entitlement. The release
+workflow checks that the app's audio entitlement and usage descriptions are
+present before publishing. Missing access or a disconnected audio source should
+display an error and stop recording.
+
+macOS keyboard Dictation is separate from Transcript recording. Check its
+microphone source in **System Settings → Keyboard → Dictation**, focus the
+overlay's chat text box, and use the configured Dictation shortcut.
 
 ## Signing and notarization
 
