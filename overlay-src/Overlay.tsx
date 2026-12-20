@@ -1403,7 +1403,12 @@ const Overlay: React.FC = () => {
         throw new Error('Audio transcription is temporarily unavailable. Please try again later.');
       }
       return data.accessToken;
-    }, handleDeepgramTranscript, handleDeepgramError, language);
+    }, handleDeepgramTranscript, handleDeepgramError, language, async ({ source }) => {
+      const ipc = (window as ElectronWindow).electron?.ipcRenderer;
+      if (!ipc) return;
+      const result = await ipc.invoke('audio:prepare-capture', source);
+      if (!result?.ok) throw new Error(result?.error || 'Audio capture is unavailable.');
+    });
     deepgramRef.current = service;
     return service;
   }, [handleDeepgramError, handleDeepgramTranscript]);

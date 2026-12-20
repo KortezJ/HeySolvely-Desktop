@@ -37,17 +37,20 @@ export class DeepgramService {
   private language: string;
   private onTranscript: (text: string, isFinal: boolean) => void;
   private onError: (error: any) => void;
+  private prepareAudio?: (options: DeepgramAudioOptions) => Promise<void>;
 
   constructor(
     tokenProvider: () => Promise<string>,
     onTranscript: (text: string, isFinal: boolean) => void,
     onError: (error: any) => void,
-    language: string = 'en'
+    language: string = 'en',
+    prepareAudio?: (options: DeepgramAudioOptions) => Promise<void>
   ) {
     this.tokenProvider = tokenProvider;
     this.onTranscript = onTranscript;
     this.onError = onError;
     this.language = language;
+    this.prepareAudio = prepareAudio;
   }
 
   private async acquireAudioStream(options: DeepgramAudioOptions): Promise<MediaStream> {
@@ -97,6 +100,10 @@ export class DeepgramService {
     this.stop();
     const generation = this.generation;
     try {
+      if (this.prepareAudio) {
+        await this.prepareAudio(audioOptions);
+        if (generation !== this.generation) return;
+      }
       const stream = await this.acquireAudioStream(audioOptions);
       if (generation !== this.generation) {
         stream.getTracks().forEach((track) => track.stop());

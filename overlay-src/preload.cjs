@@ -23,6 +23,7 @@ const VALID_CHANNELS = {
     'open-external-url'
   ],
   INVOKE: [
+    'audio:prepare-capture',
     'get-screen-count',
     'capture-screen',
     'overlay:askAI',

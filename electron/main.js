@@ -42,6 +42,7 @@ import {
   resolveUpdateTargetPath,
 } from './updateManager.js';
 import { shouldUseWindowsGpuSandboxFallback } from './windowsStartup.js';
+import { prepareAudioCapture } from './audioPermissions.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -2014,6 +2015,14 @@ function registerAuthIpc() {
 }
 
 function registerOverlayIpc() {
+  ipcMain.handle('audio:prepare-capture', async (event, source) => {
+    if (!isAssistantWindow(event.sender)) return { ok: false, error: 'Audio capture is unavailable.' };
+    try {
+      return await prepareAudioCapture({ source, preferences: systemPreferences });
+    } catch {
+      return { ok: false, error: 'Could not check audio access. Open your privacy settings, then restart HeySolvely.' };
+    }
+  });
   ipcMain.handle('overlay:open', (_e, opts) => {
     if (!hasOverlayAccess()) {
       showMainWindow();

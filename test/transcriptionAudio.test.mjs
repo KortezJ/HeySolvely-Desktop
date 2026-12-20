@@ -2,6 +2,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DeepgramService } from '../overlay-src/lib/deepgram.ts';
 
+test('permission preparation prevents denied capture and token requests', async (t) => {
+  t.mock.getter(globalThis, 'navigator', () => ({ mediaDevices: {
+    getUserMedia: () => assert.fail('Do not acquire denied microphone'),
+  } }));
+  const errors = [];
+  const service = new DeepgramService(
+    () => assert.fail('Do not request a token without permission'), () => {},
+    error => errors.push(error.message), 'en', async () => { throw new Error('Microphone access is off.'); },
+  );
+  await service.start({ source: 'microphone' });
+  assert.deepEqual(errors, ['Microphone access is off.']);
+});
+
+test('stopping during the OS permission prompt does not start capture afterward', async (t) => {
+  t.mock.getter(globalThis, 'navigator', () => ({ mediaDevices: {
+    getUserMedia: () => assert.fail('Cancelled capture must not open the microphone'),
+  } }));
+  let allow;
+  const service = new DeepgramService(
+    () => assert.fail('Do not request a token'), () => {}, () => assert.fail('Unexpected error'),
+    'en', () => new Promise(resolve => { allow = resolve; }),
+  );
+  const pending = service.start({ source: 'microphone' });
+  service.stop();
+  allow();
+  await pending;
+});
+
 test('transcription reports a denied system audio request', async (t) => {
   t.mock.getter(globalThis, 'navigator', () => ({
     mediaDevices: { getDisplayMedia: async () => { throw new Error('Permission denied'); } },
